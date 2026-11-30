@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>יום טוב · מתכנן המשימות</title>
+  <meta name="theme-color" content="#ff8a72" />
+  <link rel="icon" href="assets/icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="יום טוב" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script>
+    // set theme before first paint (no light→dark flash)
+    try {
+      var s = JSON.parse(localStorage.getItem('yomtov.v1') || '{}');
+      var t = (s.settings && s.settings.theme) || 'auto';
+      if (t === 'auto') { var h = new Date().getHours(); t = (h >= 19 || h < 6) ? 'dark' : 'light'; }
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div class="bg-blobs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <div class="app">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="assets/mascot-happy.png" alt="" class="brand-logo" />
+        <div>
+          <div class="brand-name">יום טוב</div>
+          <div class="brand-sub">משימות שעושות שמח</div>
+        </div>
+        <div class="mobile-actions">
+          <button class="icon-btn" data-act-global="theme" title="מצב יום / לילה">🌙</button>
+          <button class="icon-btn" data-act-global="sound" title="צלילים">🔊</button>
+          <button class="icon-btn" data-act-global="settings" title="הגדרות וגיבוי">⚙️</button>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-view="today"><span class="nav-ico">☀️</span><span>היום</span><span class="nav-count" id="count-today"></span></button>
+        <button class="nav-item" data-view="week"><span class="nav-ico">🗓️</span><span>השבוע</span><span class="nav-count" id="count-week"></span></button>
+        <button class="nav-item" data-view="all"><span class="nav-ico">📋</span><span>כל המשימות</span><span class="nav-count" id="count-all"></span></button>
+        <button class="nav-item" data-view="board"><span class="nav-ico">🎯</span><span>לוח עדיפויות</span></button>
+        <button class="nav-item" data-view="wins"><span class="nav-ico">🏆</span><span>הניצחונות שלי</span></button>
+        <button class="nav-item" data-view="stats"><span class="nav-ico">✨</span><span>התקדמות והישגים</span></button>
+      </nav>
+
+      <div class="level-card" id="level-card">
+        <div class="level-top">
+          <div class="level-badge" id="level-badge">1</div>
+          <div class="level-info">
+            <div class="level-title" id="level-title">מתחילים</div>
+            <div class="level-xp" id="level-xp">0 / 100 XP</div>
+          </div>
+          <div class="streak" id="streak" title="רצף ימים עם לפחות משימה אחת">🔥 <b id="streak-num">0</b></div>
+        </div>
+        <div class="xp-bar"><div class="xp-fill" id="xp-fill"></div></div>
+      </div>
+
+      <div class="jar-card">
+        <div class="jar-head">
+          <span>צנצנת הניצחונות</span>
+          <small id="jar-count">0 השבוע</small>
+        </div>
+        <div class="jar" id="jar">
+          <svg class="jar-glass" viewBox="0 0 160 190" aria-hidden="true">
+            <rect x="38" y="4" width="84" height="18" rx="7" class="jar-lid" />
+            <path d="M44 22 h72 v10 c18 8 30 22 30 44 v86 c0 14 -10 24 -24 24 H38 c-14 0 -24 -10 -24 -24 V76 c0 -22 12 -36 30 -44 Z" class="jar-body" />
+            <path d="M28 86 c0 -14 6 -24 16 -30" class="jar-shine" />
+          </svg>
+          <div class="jar-balls" id="jar-balls"></div>
+        </div>
+      </div>
+
+      <div class="side-actions">
+        <button class="icon-btn" id="btn-theme" title="מצב יום / לילה">🌙</button>
+        <button class="icon-btn" id="btn-sound" title="צלילים">🔊</button>
+        <button class="icon-btn" id="btn-settings" title="הגדרות וגיבוי">⚙️</button>
+      </div>
+    </aside>
+
+    <!-- ===== Main ===== -->
+    <main class="main">
+      <header class="hero" id="hero">
+        <div class="hero-text">
+          <div class="hero-date" id="hero-date"></div>
+          <h1 class="hero-greet" id="hero-greet">בוקר טוב</h1>
+          <p class="hero-quote" id="hero-quote"></p>
+        </div>
+        <div class="hero-ring" id="hero-ring">
+          <svg viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ffb36b" />
+                <stop offset="0.5" stop-color="#ff7a8a" />
+                <stop offset="1" stop-color="#8f7bff" />
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="50" class="ring-bg" />
+            <circle cx="60" cy="60" r="50" class="ring-fg" id="ring-fg" />
+          </svg>
+          <div class="ring-label">
+            <b id="ring-pct">0%</b>
+            <small id="ring-sub">0 מתוך 0</small>
+          </div>
+        </div>
+      </header>
+
+      <!-- Quick add -->
+      <section class="quick-add" id="quick-add">
+        <div class="qa-row">
+          <span class="qa-plus">＋</span>
+          <input id="qa-input" type="text" autocomplete="off" placeholder="מה בא לך לסמן היום? (נסו: לשלם חשבון חשמל !! מחר #בית)" />
+          <button class="qa-more" id="qa-details" title="עוד פרטים">פרטים</button>
+          <button class="btn-primary" id="qa-add">הוספה</button>
+        </div>
+        <div class="qa-chips" id="qa-chips"></div>
+        <div class="qa-hint">טיפ: <kbd>!</kbd> חשוב · <kbd>!!</kbd> דחוף · <kbd>?</kbd> אם יהיה זמן · <kbd>#קטגוריה</kbd> · <kbd>מחר</kbd> / <kbd>השבוע</kbd> / <kbd>יום רביעי</kbd> · <kbd>כל יום</kbd></div>
+      </section>
+
+      <section class="view" id="view"></section>
+    </main>
+  </div>
+
+  <!-- Mobile tab bar -->
+  <nav class="tabbar" id="tabbar">
+    <button data-view="today" class="active"><span>☀️</span>היום</button>
+    <button data-view="week"><span>🗓️</span>שבוע</button>
+    <button data-view="board"><span>🎯</span>עדיפויות</button>
+    <button data-view="wins"><span>🏆</span>ניצחונות</button>
+    <button data-view="stats"><span>✨</span>הישגים</button>
+  </nav>
+
+  <!-- Task editor drawer -->
+  <div class="overlay" id="editor-overlay" hidden>
+    <div class="drawer" id="editor" role="dialog" aria-modal="true" aria-labelledby="ed-heading">
+      <div class="drawer-head">
+        <h2 id="ed-heading">משימה חדשה</h2>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <div class="drawer-body">
+        <input id="ed-title" class="ed-title" type="text" placeholder="מה צריך לעשות?" />
+        <textarea id="ed-notes" class="ed-notes" rows="2" placeholder="הערות (לא חובה)"></textarea>
+
+        <label class="ed-label">כמה זה חשוב?</label>
+        <div class="seg seg-priority" id="ed-priority"></div>
+
+        <label class="ed-label">קטגוריה</label>
+        <div class="chips" id="ed-category"></div>
+
+        <label class="ed-label">מתי?</label>
+        <div class="chips" id="ed-when"></div>
+        <input type="date" id="ed-date" class="ed-date" hidden />
+
+        <label class="ed-label">חוזרת?</label>
+        <div class="chips" id="ed-repeat"></div>
+        <div class="weekdays" id="ed-weekdays" hidden></div>
+
+        <label class="ed-label">כמה זמן זה ייקח בערך?</label>
+        <div class="chips" id="ed-estimate"></div>
+
+        <label class="ed-label">תתי-משימות</label>
+        <div class="subtasks" id="ed-subtasks"></div>
+        <div class="sub-add">
+          <input id="ed-sub-input" type="text" placeholder="הוספת שלב קטן…" />
+          <button class="btn-ghost" id="ed-sub-add">＋</button>
+        </div>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn-danger-ghost" id="ed-delete">מחיקה</button>
+        <div class="spacer"></div>
+        <button class="btn-ghost" data-close>ביטול</button>
+        <button class="btn-primary" id="ed-save">שמירה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Focus timer -->
+  <div class="overlay focus-overlay" id="focus" hidden>
+    <div class="focus-card">
+      <button class="icon-btn focus-close" id="focus-close">✕</button>
+      <div class="focus-kicker">מצב ריכוז</div>
+      <div class="focus-task" id="focus-task"></div>
+      <div class="focus-ring">
+        <svg viewBox="0 0 220 220">
+          <circle cx="110" cy="110" r="96" class="ring-bg" />
+          <circle cx="110" cy="110" r="96" class="ring-fg" id="focus-fg" />
+        </svg>
+        <div class="focus-time" id="focus-time">25:00</div>
+      </div>
+      <div class="focus-presets" id="focus-presets">
+        <button data-min="5">5′</button><button data-min="15">15′</button><button data-min="25" class="active">25′</button><button data-min="45">45′</button>
+      </div>
+      <div class="focus-actions">
+        <button class="btn-ghost" id="focus-toggle">▶ התחלה</button>
+        <button class="btn-primary" id="focus-done">✓ סיימתי את המשימה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Celebration modal -->
+  <div class="overlay" id="celebrate" hidden>
+    <div class="celebrate-card">
+      <img id="cel-img" src="assets/mascot-happy.png" alt="" />
+      <h2 id="cel-title">יום מושלם!</h2>
+      <p id="cel-text"></p>
+      <button class="btn-primary" id="cel-ok">יאללה, ממשיכים 🎉</button>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="overlay" id="settings" hidden>
+    <div class="drawer settings" role="dialog" aria-modal="true">
+      <div class="drawer-head">
+        <h2>הגדרות וגיבוי</h2>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <div class="drawer-body">
+        <label class="ed-label">איך קוראים לך?</label>
+        <input id="set-name" class="ed-title small" type="text" placeholder="השם שלך (לברכה בבוקר)" />
+
+        <label class="ed-label">ערכת צבעים</label>
+        <div class="chips" id="set-theme"></div>
+
+        <label class="ed-label">קטגוריות</label>
+        <div class="cat-list" id="set-cats"></div>
+        <div class="sub-add">
+          <input id="set-cat-emoji" type="text" maxlength="4" placeholder="😀" class="emoji-in" />
+          <input id="set-cat-name" type="text" placeholder="קטגוריה חדשה" />
+          <button class="btn-ghost" id="set-cat-add">＋</button>
+        </div>
+
+        <label class="ed-label">גיבוי</label>
+        <p class="muted">המשימות נשמרות בדפדפן הזה. כדאי לייצא גיבוי מדי פעם, או כדי להעביר למחשב אחר.</p>
+        <div class="row-gap">
+          <button class="btn-ghost" id="set-export">⬇ ייצוא גיבוי</button>
+          <label class="btn-ghost file-btn">⬆ ייבוא גיבוי<input type="file" id="set-import" accept="application/json" hidden /></label>
+        </div>
+
+        <label class="ed-label">ניקוי</label>
+        <div class="row-gap">
+          <button class="btn-ghost" id="set-clear-done">ניקוי משימות שהושלמו לפני יותר מ-30 יום</button>
+          <button class="btn-danger-ghost" id="set-reset">איפוס מלא</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <canvas id="fx" class="fx"></canvas>
+
+  <script src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+  </script>
+</body>
+</html>
