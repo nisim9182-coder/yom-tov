@@ -566,12 +566,15 @@ kbd {
 }
 @media (max-width: 640px) {
   .app { padding: 12px; gap: 14px; }
-  .hero { padding: 22px 18px; min-height: 190px; background-position: 15% center; flex-direction: column; align-items: flex-start; gap: 10px; }
+  /* phone banner: the picture sits on top in full, the text below it on a card — no text over the image */
+  .hero { background-image: var(--hero-img); background-size: 100% auto; background-position: top center; background-repeat: no-repeat; background-color: var(--surface-solid); color: var(--text); padding: calc((100vw - 24px) / 2 + 6px) 18px 18px; min-height: 0; flex-direction: column; align-items: stretch; gap: 0; }
+  .hero::before { content: ""; position: absolute; left: 0; right: 0; top: calc((100vw - 24px) / 2 - 48px); height: 50px; background: linear-gradient(transparent, var(--surface-solid)); pointer-events: none; }
   .hero-text { max-width: 100%; }
-  .hero-ring { width: 92px; height: 92px; margin-top: 4px; }
+  .hero-ring { position: absolute; top: 12px; right: 12px; width: 84px; height: 84px; }
   .ring-label b { font-size: 22px; }
   .ring-label small { font-size: 10px; }
-  .hero-quote { font-size: 14px; max-width: 70%; }
+  .hero-quote { font-size: 14px; max-width: 100%; }
+  .hero-greet { font-size: 30px; margin: 4px 0 6px; }
   .week-grid, .board { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* task card on a phone: action buttons move to their own small row so the title gets the full width */
@@ -618,4 +621,29 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* ============ v3: timer alarm, mini timer, welcome, settings preview ============ */
+.focus-min { position: absolute; top: 0; inset-inline-end: 0; background: rgba(255, 255, 255, .12); border: 0; color: #fff; font-size: 20px; }
+.focus-note { margin: 16px 0 0; font-size: 12px; opacity: .6; }
+.focus-alarm { margin: 6px 0 16px; }
+.alarm-title { font-family: var(--font-display); font-size: 34px; font-weight: 700; margin-bottom: 12px; animation: alarmPulse .65s ease-in-out infinite alternate; }
+.alarm-stop { font-size: 18px; padding: 14px 26px; }
+.focus-card.ringing .focus-ring { animation: shake .45s ease-in-out infinite; }
+.focus-overlay:has(.focus-card.ringing) { animation: alarmBg 1.3s ease-in-out infinite; }
+@keyframes alarmPulse { from { transform: scale(1); } to { transform: scale(1.12); color: #ffd166; } }
+@keyframes shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes alarmBg { 0%, 100% { background-color: rgba(20, 12, 40, .3); } 50% { background-color: rgba(255, 94, 108, .55); } }
+
+.focus-mini { position: fixed; z-index: 45; bottom: 24px; left: 24px; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 99px; background: linear-gradient(135deg, #8f7bff, #ff7a8a); color: #fff; font-size: 16px; box-shadow: var(--shadow-lg); animation: rise .35s ease; }
+.focus-mini b { font-family: var(--font-display); font-size: 18px; direction: ltr; }
+
+.welcome-card input { margin: 4px 0 16px; text-align: center; position: relative; }
+.wel-gender { display: flex; flex-direction: column; gap: 10px; position: relative; }
+.wel-gender .btn-ghost { padding: 13px 16px; font-size: 16px; }
+.wel-gender .btn-ghost:hover { border-color: var(--coral); }
+.set-preview { margin-top: 8px; font-weight: 500; color: var(--text); }
+
+@media (max-width: 960px) {
+  .focus-mini { bottom: calc(92px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
 }

@@ -188,7 +188,8 @@
   <!-- Focus timer -->
   <div class="overlay focus-overlay" id="focus" hidden>
     <div class="focus-card">
-      <button class="icon-btn focus-close" id="focus-close">✕</button>
+      <button class="icon-btn focus-close" id="focus-close" title="סיום הטיימר">✕</button>
+      <button class="icon-btn focus-min" id="focus-min" title="מזעור — הטיימר ממשיך לרוץ">⌄</button>
       <div class="focus-kicker">מצב ריכוז</div>
       <div class="focus-task" id="focus-task"></div>
       <div class="focus-ring">
@@ -201,9 +202,32 @@
       <div class="focus-presets" id="focus-presets">
         <button data-min="5">5′</button><button data-min="15">15′</button><button data-min="25" class="active">25′</button><button data-min="45">45′</button>
       </div>
+      <div class="focus-alarm" id="focus-alarm" hidden>
+        <div class="alarm-title">⏰ הזמן נגמר!</div>
+        <div class="focus-actions">
+          <button class="btn-primary alarm-stop" id="alarm-stop">⏹ עצירת הצלצול</button>
+          <button class="btn-ghost" id="alarm-more">+5 דקות</button>
+        </div>
+      </div>
       <div class="focus-actions">
         <button class="btn-ghost" id="focus-toggle">▶ התחלה</button>
         <button class="btn-primary" id="focus-done">✓ סיימתי את המשימה</button>
+      </div>
+      <p class="focus-note">המסך יישאר דלוק בזמן שהטיימר רץ, כדי שהצלצול יישמע</p>
+    </div>
+  </div>
+  <button class="focus-mini" id="focus-mini" hidden title="חזרה לטיימר">⏱ <b id="focus-mini-time">25:00</b></button>
+
+  <!-- First-run welcome -->
+  <div class="overlay" id="welcome" hidden>
+    <div class="celebrate-card welcome-card">
+      <img src="assets/mascot-happy.png" alt="" />
+      <h2>ברוכים הבאים!</h2>
+      <p>שתי שאלות קטנות, כדי שהאפליקציה תדבר אליך נכון.</p>
+      <input id="wel-name" class="ed-title small" type="text" placeholder="איך קוראים לך? (לא חובה)" />
+      <div class="wel-gender">
+        <button class="btn-ghost" data-gender="m">🙋‍♂️ לפנות אליי בלשון זכר</button>
+        <button class="btn-ghost" data-gender="f">🙋‍♀️ לפנות אליי בלשון נקבה</button>
       </div>
     </div>
   </div>
@@ -228,6 +252,18 @@
       <div class="drawer-body">
         <label class="ed-label">איך קוראים לך?</label>
         <input id="set-name" class="ed-title small" type="text" placeholder="השם שלך (לברכה בבוקר)" />
+
+        <label class="ed-label">איך לפנות אליך?</label>
+        <div class="chips" id="set-gender"></div>
+
+        <label class="ed-label">תאריך בראש המסך</label>
+        <div class="chips" id="set-date"></div>
+        <p class="muted set-preview" id="set-date-preview"></p>
+
+        <label class="ed-label">צלצול בסוף טיימר הריכוז</label>
+        <div class="chips" id="set-alarm"></div>
+        <div class="row-gap" style="margin-top:8px"><button class="btn-ghost" id="set-alarm-test">🔊 השמעת דוגמה</button></div>
+        <p class="muted" style="margin-top:8px">הצלצול החזק חוזר על עצמו עד שעוצרים אותו (עד 2 דקות), עם רטט באנדרואיד, ונשמע גם כשהצלילים באפליקציה כבויים. באייפון כדאי לבדוק שעוצמת הקול פתוחה. מגרסה 17 הצלצול נשמע גם במצב שקט, ובגרסאות ישנות יותר הוא לא יישמע במצב שקט.</p>
 
         <label class="ed-label">ערכת צבעים</label>
         <div class="chips" id="set-theme"></div>

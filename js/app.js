@@ -93,7 +93,7 @@
       c: { totalDone: 0, urgentDone: 0, focusSessions: 0, perfectDays: 0, early: 0, night: 0 },
       badges: {},         // id -> date unlocked
       celebrated: {},     // date -> true
-      settings: { name: '', theme: 'auto', sound: true },
+      settings: { name: '', gender: null, theme: 'auto', sound: true, dateMode: 'both', alarm: 'gentle' },
       seeded: false,
     };
   }
@@ -331,6 +331,54 @@
     } else renderView();
   }
 
+  // ---------- Hebrew wording & dates ----------
+  // g(masculine, feminine, neutral) — picks the form the user chose in settings
+  function g(m, f, n = m) { const s = state.settings.gender; return s === 'm' ? m : s === 'f' ? f : n; }
+
+  // 24 -> כ״ד, 15 -> ט״ו, 787 -> תשפ״ז
+  function gematria(num) {
+    const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+    const tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+    const hund = ['', 'ק', 'ר', 'ש', 'ת', 'תק', 'תר', 'תש', 'תת', 'תתק'];
+    let s = hund[Math.floor(num / 100)] || '';
+    const r = num % 100;
+    s += r === 15 ? 'טו' : r === 16 ? 'טז' : tens[Math.floor(r / 10)] + ones[r % 10];
+    return s.length === 1 ? s + '׳' : s.slice(0, -1) + '״' + s.slice(-1);
+  }
+  // { day: 'כ״ד', month: 'כסלו', year: 'תשפ״ז' }
+  function hebrewParts(d) {
+    try {
+      const parts = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(d);
+      const get = t => (parts.find(p => p.type === t) || {}).value || '';
+      let day = get('day'), month = get('month').trim(), year = get('year');
+      if (/^\d+$/.test(day)) day = gematria(+day);
+      if (/^\d+$/.test(year)) year = gematria(+year % 1000);
+      month = month.replace(/^ב(?=\S)/, ''); // some browsers give "בכסלו"
+      return { day, month, year };
+    } catch (e) { return null; }
+  }
+  function hebrewDateStr(d, withYear = true) {
+    const p = hebrewParts(d); if (!p) return '';
+    return `${p.day} ב${p.month}${withYear && p.year ? ' ' + p.year : ''}`;
+  }
+  function weekHeb(d) {
+    if ((state.settings.dateMode || 'both') === 'greg') return '';
+    const p = hebrewParts(d);
+    return p ? ` · ${p.day} ${p.month}` : '';
+  }
+  function heroDate(now) {
+    const mode = state.settings.dateMode || 'both';
+    let weekday = '', greg = '';
+    try {
+      weekday = new Intl.DateTimeFormat('he-IL', { weekday: 'long' }).format(now);
+      greg = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'long', ...(mode === 'greg' ? { year: 'numeric' } : {}) }).format(now);
+    } catch (e) { greg = now.toLocaleDateString(); }
+    const heb = hebrewDateStr(now);
+    if (mode === 'hebrew' && heb) return `${weekday} · ${heb}`;
+    if (mode === 'greg' || !heb) return `${weekday} · ${greg}`;
+    return `${weekday} · ${heb} · ${greg}`;
+  }
+
   // ---------- Labels ----------
   function dateLabel(d) {
     if (!d) return 'ללא תאריך';
@@ -367,7 +415,7 @@
     const st = streakInfo();
     $('#streak-num').textContent = st.cur;
     $('#streak').classList.toggle('cold', !st.activeToday);
-    $('#streak').title = st.activeToday ? `רצף של ${st.cur} ימים — כל הכבוד!` : 'סמנו משימה היום כדי לשמור על הרצף';
+    $('#streak').title = st.activeToday ? `רצף של ${st.cur} ימים — כל הכבוד!` : g('סמן משימה היום כדי לשמור על הרצף', 'סמני משימה היום כדי לשמור על הרצף', 'סמנו משימה היום כדי לשמור על הרצף');
 
     // counts
     const t = today();
@@ -395,16 +443,13 @@
   function renderHero() {
     const now = new Date();
     const h = now.getHours();
-    const greet = h >= 5 && h < 12 ? 'בוקר טוב' : h >= 12 && h < 17 ? 'צהריים טובים' : h >= 17 && h < 21 ? 'ערב טוב' : 'לילה טוב';
+    const wd = now.getDay();
+    let greet = h >= 5 && h < 12 ? 'בוקר טוב' : h >= 12 && h < 17 ? 'צהריים טובים' : h >= 17 && h < 21 ? 'ערב טוב' : 'לילה טוב';
+    if ((wd === 5 && h >= 12) || (wd === 6 && h < 18)) greet = 'שבת שלום';
+    else if (wd === 6 && h >= 18) greet = 'שבוע טוב';
     const name = state.settings.name?.trim();
     $('#hero-greet').textContent = name ? `${greet}, ${name}` : greet;
-    let dateStr = '';
-    try {
-      dateStr = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
-      const heb = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { day: 'numeric', month: 'long' }).format(now);
-      dateStr += ` · ${heb}`;
-    } catch (e) { dateStr = now.toLocaleDateString(); }
-    $('#hero-date').textContent = dateStr;
+    $('#hero-date').textContent = heroDate(now);
 
     const tt = todayTasks();
     const done = tt.filter(x => x.done).length;
@@ -506,7 +551,7 @@
       <span class="view-sub">${open.length ? `${open.length} פתוחות` : ''}${open.length && doneToday.length ? ' · ' : ''}${doneToday.length ? `${doneToday.length} הושלמו` : ''}</span></div>`;
 
     if (hasSamples) {
-      h += `<div class="section"><div class="empty small">👋 אלה משימות לדוגמה כדי שתראו איך זה עובד. <button class="chip" data-act="clear-samples" style="margin-inline-start:8px">מחיקת הדוגמאות והתחלה נקייה</button></div></div>`;
+      h += `<div class="section"><div class="empty small">👋 אלה משימות לדוגמה כדי ש${g('תראה', 'תראי', 'תראו')} איך זה עובד. <button class="chip" data-act="clear-samples" style="margin-inline-start:8px">מחיקת הדוגמאות והתחלה נקייה</button></div></div>`;
     }
 
     if (overdue.length) {
@@ -560,7 +605,7 @@
       const dd = parseYmd(d);
       h += `<div class="day-col ${d === t ? 'today' : ''} ${d < t ? 'past' : ''}" data-drop-date="${d}">
         <div class="day-head" ${d < t ? 'data-act="toggle-day"' : ''}><div class="day-num">${dd.getDate()}</div>
-          <div class="day-name">${DAY_NAMES[i]}<small>${d === t ? 'היום' : dayDiff(t, d) === 1 ? 'מחר' : `${dd.getDate()}/${dd.getMonth() + 1}`}</small></div>
+          <div class="day-name">${DAY_NAMES[i]}<small>${d === t ? 'היום' : dayDiff(t, d) === 1 ? 'מחר' : `${dd.getDate()}/${dd.getMonth() + 1}`}${weekHeb(dd)}</small></div>
           ${tasks.length ? `<div class="day-prog ${pct === 1 ? 'full' : ''}"><svg viewBox="0 0 34 34"><circle class="bg" cx="17" cy="17" r="14"/><circle class="fg" cx="17" cy="17" r="14" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - pct)}"/></svg><span>${pct === 1 ? '★' : `${done.length}/${tasks.length}`}</span></div>` : ''}
         </div>
         ${open.map(x => taskHTML(x, { hideDate: true, compact: true })).join('')}
@@ -630,7 +675,7 @@
       h += `<div class="section"><div class="section-head">${title} <span class="pill">${items.length}</span><span class="line"></span></div>
         <div class="list">${items.map(x => taskHTML(x)).join('')}</div></div>`;
     }
-    if (!any) h += emptyHTML('mascot-relax.png', 'לא נמצאו משימות', 'נסו לשנות את הסינון, או להוסיף משימה חדשה.');
+    if (!any) h += emptyHTML('mascot-relax.png', 'לא נמצאו משימות', `${g('נסה', 'נסי', 'נסו')} לשנות את הסינון, או להוסיף משימה חדשה.`);
     return h;
   }
 
@@ -638,7 +683,7 @@
   function viewBoard() {
     const t = today();
     const open = state.tasks.filter(x => !x.done && !(x.templateId && x.date && x.date > t));
-    let h = `<div class="view-head"><h2 class="view-title">🎯 לוח עדיפויות</h2><span class="board-tip">גררו משימה בין העמודות כדי לשנות את החשיבות שלה</span></div><div class="board">`;
+    let h = `<div class="view-head"><h2 class="view-title">🎯 לוח עדיפויות</h2><span class="board-tip">${g('גרור', 'גררי', 'גררו')} משימה בין העמודות כדי לשנות את החשיבות שלה</span></div><div class="board">`;
     for (const p of PRI_KEYS) {
       const arr = sortTasks(open.filter(x => x.priority === p));
       h += `<div class="board-col" data-p="${p}" data-drop-pri="${p}">
@@ -658,7 +703,7 @@
     const st = streakInfo();
 
     let h = `<div class="wins-hero"><img src="assets/trophy.png" alt="" />
-      <div><h2>הניצחונות שלי</h2><p>כל משימה שסימנת היא הוכחה שאת/ה מתקדם/ת. תסתכלו כמה עשיתם!</p>
+      <div><h2>הניצחונות שלי</h2><p>כל משימה שסימנת היא הוכחה ש${g('אתה מתקדם', 'את מתקדמת', 'את/ה מתקדם/ת')}. ${g('תסתכל', 'תסתכלי', 'תסתכלו')} כמה עשית!</p>
       <div class="wins-stats">
         <div><b>${state.c.totalDone}</b><small>משימות בסך הכל</small></div>
         <div><b>${weekN}</b><small>השבוע</small></div>
@@ -679,7 +724,7 @@
     h += `<div class="heat-card"><h3>🌈 מפת ההתמדה שלי</h3><div class="heat">${cells}</div>
       <div class="heat-legend">פחות <i style="background:var(--surface-2)"></i><i style="background:#ffd9c2"></i><i style="background:#ffab92"></i><i style="background:#ff7a8a"></i><i style="background:#8f7bff"></i> יותר</div></div>`;
 
-    if (!done.length) return h + emptyHTML('mascot-happy.png', 'עוד אין ניצחונות', 'סמנו את המשימה הראשונה וזה יתחיל להתמלא 💪');
+    if (!done.length) return h + emptyHTML('mascot-happy.png', 'עוד אין ניצחונות', `${g('סמן', 'סמני', 'סמנו')} את המשימה הראשונה וזה יתחיל להתמלא 💪`);
 
     const byDay = {};
     done.forEach(x => { const d = ymd(new Date(x.doneAt)); (byDay[d] = byDay[d] || []).push(x); });
@@ -737,7 +782,7 @@
     h += `<div class="card"><h3>🧩 לפי קטגוריה (30 יום)</h3><div class="hbars">${byCat.map(([c, n]) => `
       <div class="hbar"><span>${esc(c.emoji)} ${esc(c.name)}</span><div class="track"><i style="width:${n / cmax * 100}%;background:${c.color}"></i></div><b>${n}</b></div>`).join('')}
       ${noCat ? `<div class="hbar"><span>✦ בלי קטגוריה</span><div class="track"><i style="width:${noCat / cmax * 100}%;background:var(--text-3)"></i></div><b>${noCat}</b></div>` : ''}
-      ${!byCat.length && !noCat ? '<p class="muted">עוד אין נתונים — זה יתמלא ככל שתסמנו משימות.</p>' : ''}
+      ${!byCat.length && !noCat ? `<p class="muted">עוד אין נתונים — זה יתמלא ככל ש${g('תסמן', 'תסמני', 'תסמנו')} משימות.</p>` : ''}
       <h3 style="margin-top:18px">🎚️ לפי חשיבות</h3>
       ${PRI_KEYS.map(p => { const n = recent.filter(x => x.priority === p).length; const pm = Math.max(1, recent.length); return `<div class="hbar"><span>${PRI[p].emoji} ${PRI[p].name}</span><div class="track"><i style="width:${n / pm * 100}%;background:var(--p-${p})"></i></div><b>${n}</b></div>`; }).join('')}
     </div></div></div>`;
@@ -1071,6 +1116,11 @@
     $('#settings').hidden = false;
   }
   function renderSettings() {
+    const opt = (key, list) => list.map(([k, n]) => `<button class="chip ${(state.settings[key] || '') === k ? 'on' : ''}" data-set="${key}" data-v="${k}">${n}</button>`).join('');
+    $('#set-gender').innerHTML = opt('gender', [['m', '🙋‍♂️ לשון זכר'], ['f', '🙋‍♀️ לשון נקבה']]);
+    $('#set-date').innerHTML = opt('dateMode', [['both', 'עברי + לועזי'], ['hebrew', 'עברי בלבד'], ['greg', 'לועזי בלבד']]);
+    $('#set-date-preview').textContent = heroDate(new Date());
+    $('#set-alarm').innerHTML = opt('alarm', [['gentle', '🎵 צליל עדין'], ['loud', '🔔 צלצול חזק וממושך']]);
     $('#set-theme').innerHTML = [['auto', '🌗 אוטומטי (לפי השעה)'], ['light', '☀️ יום'], ['dark', '🌙 לילה']]
       .map(([k, n]) => `<button class="chip ${state.settings.theme === k ? 'on' : ''}" data-set-theme="${k}">${n}</button>`).join('');
     $('#set-cats').innerHTML = state.categories.map(c => `<span class="cat-item" style="--cc:${c.color}">${esc(c.emoji)} ${esc(c.name)}<button data-del-cat="${c.id}" title="הסרה">✕</button></span>`).join('');
@@ -1135,50 +1185,143 @@
   }
 
   // ---------- Focus timer ----------
-  const focus = { id: null, total: 25 * 60, left: 25 * 60, running: false, timer: null };
+  const APP_TITLE = 'יום טוב · מתכנן המשימות';
+  const focus = { id: null, total: 25 * 60, left: 25 * 60, running: false, timer: null, ringing: false, alarmTimer: null, alarmStop: null, wake: null, keep: null };
   function openFocus(id) {
     const t = getTask(id); if (!t) return;
+    if (focus.running && focus.id === id) { showFocus(); return; } // back from the mini timer
+    stopFocus(); stopAlarm();
     focus.id = id;
     const mins = t.estimate && t.estimate <= 60 ? (t.estimate <= 5 ? 5 : t.estimate <= 15 ? 15 : t.estimate <= 30 ? 25 : 45) : 25;
     setFocusMinutes(mins);
     $('#focus-task').textContent = t.title;
-    $('#focus').hidden = false;
+    showFocus();
+  }
+  function showFocus() { $('#focus').hidden = false; $('#focus-mini').hidden = true; drawFocus(); }
+  function minimizeFocus() {
+    $('#focus').hidden = true;
+    $('#focus-mini').hidden = !focus.running;
+    if (!focus.running) document.title = APP_TITLE;
+  }
+  function endFocus() { // ✕ — stop the session completely
+    stopFocus(); stopAlarm();
+    $('#focus').hidden = true; $('#focus-mini').hidden = true;
+    document.title = APP_TITLE;
   }
   function setFocusMinutes(m) {
-    stopFocus();
+    stopFocus(); stopAlarm();
     focus.total = focus.left = m * 60;
     $$('#focus-presets button').forEach(b => b.classList.toggle('active', +b.dataset.min === m));
     drawFocus();
   }
   function drawFocus() {
     const m = Math.floor(focus.left / 60), s = focus.left % 60;
-    $('#focus-time').textContent = `${pad(m)}:${pad(s)}`;
+    const time = `${pad(m)}:${pad(s)}`;
+    $('#focus-time').textContent = time;
+    $('#focus-mini-time').textContent = time;
     const C = 2 * Math.PI * 96;
     const fg = $('#focus-fg');
     fg.style.strokeDasharray = C;
     fg.style.strokeDashoffset = C * (1 - (focus.total - focus.left) / focus.total);
-    $('#focus-toggle').textContent = focus.running ? '❚❚ השהייה' : (focus.left < focus.total ? '▶ המשך' : '▶ התחלה');
-    document.title = focus.running ? `${pad(m)}:${pad(s)} · ריכוז` : 'יום טוב · מתכנן המשימות';
+    $('#focus-toggle').textContent = focus.running ? '❚❚ השהייה' : (focus.left > 0 && focus.left < focus.total ? '▶ המשך' : '▶ התחלה');
+    if (!focus.ringing) document.title = focus.running ? `${time} · ריכוז` : APP_TITLE;
   }
   function toggleFocus() {
     if (focus.running) { stopFocus(); drawFocus(); return; }
+    stopAlarm();
+    if (focus.left <= 0) focus.left = focus.total;
     focus.running = true;
     ac();
+    keepAwake(true);
+    // loud mode: ask once for notifications, so the alarm can also pop up if the app is in the background
+    if (state.settings.alarm === 'loud' && 'Notification' in window && Notification.permission === 'default') {
+      try { Notification.requestPermission(); } catch (e) { /* ignore */ }
+    }
     const endAt = Date.now() + focus.left * 1000;
     focus.timer = setInterval(() => {
       focus.left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
       drawFocus();
-      if (focus.left <= 0) {
-        stopFocus();
-        state.c.focusSessions++; state.xp += 5; save();
-        playFanfare();
-        toast('🎧', 'סשן ריכוז הושלם! +5 XP. סימנת את המשימה?');
-        renderSidebar(); checkBadges(); drawFocus();
-      }
+      if (focus.left <= 0) finishFocus();
     }, 250);
     drawFocus();
   }
-  function stopFocus() { focus.running = false; clearInterval(focus.timer); }
+  function stopFocus() {
+    focus.running = false;
+    clearInterval(focus.timer);
+    keepAwake(false);
+    $('#focus-mini').hidden = true;
+  }
+  function finishFocus() {
+    stopFocus();
+    state.c.focusSessions++; state.xp += 5; save();
+    renderSidebar(); checkBadges();
+    showFocus();
+    const t = getTask(focus.id);
+    notifyTimeUp(t ? t.title : '');
+    // start the sound first: startLoudAlarm resets the alarm panel, so show it afterwards
+    if (state.settings.alarm === 'loud') startLoudAlarm();
+    else { playFanfare(); tone(1046.5, 0.9, 0.5, 'triangle', 0.14, true); tone(1318.51, 1.0, 0.7, 'triangle', 0.12, true); vibrate([300, 120, 300]); }
+    $('#focus-alarm').hidden = false;
+    $('.focus-card').classList.add('ringing');
+    drawFocus();
+  }
+  function notifyTimeUp(title) {
+    if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const body = title ? `נגמר הזמן ל"${title}"` : 'נגמר זמן הריכוז';
+    navigator.serviceWorker?.getRegistration().then(reg => {
+      if (reg) reg.showNotification('⏰ הזמן נגמר!', { body, icon: 'assets/icon-192.png', tag: 'yomtov-timer', requireInteraction: true, vibrate: [500, 200, 500, 200, 500] });
+      else new Notification('⏰ הזמן נגמר!', { body });
+    }).catch(() => {});
+  }
+  function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } }
+  // A loud, repeating alarm that keeps going until it is stopped (max 2 minutes).
+  // It ignores the app's mute button on purpose — that is the whole point of "loud".
+  function startLoudAlarm() {
+    stopAlarm();
+    focus.ringing = true;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* iOS 17+: play even on silent mode */ }
+    const ring = () => {
+      const a = ac(); if (!a) return;
+      [0, 0.18, 0.36, 0.54].forEach((t, i) => {
+        tone(i % 2 ? 1318.51 : 987.77, t, 0.16, 'square', 0.32, true);
+        tone(i % 2 ? 2637 : 1975.5, t, 0.14, 'sawtooth', 0.06, true);
+      });
+      vibrate([450, 150, 450]);
+      document.title = document.title.startsWith('⏰') ? '🔔 נגמר הזמן!' : '⏰ נגמר הזמן!';
+    };
+    ring();
+    focus.alarmTimer = setInterval(ring, 1300);
+    focus.alarmStop = setTimeout(stopAlarm, 120000);
+  }
+  function stopAlarm() {
+    focus.ringing = false;
+    clearInterval(focus.alarmTimer); clearTimeout(focus.alarmStop);
+    vibrate(0);
+    const al = $('#focus-alarm'); if (al) al.hidden = true;
+    $('.focus-card')?.classList.remove('ringing');
+    document.title = APP_TITLE;
+  }
+  function testAlarm() {
+    ac();
+    if (state.settings.alarm === 'loud') { startLoudAlarm(); clearTimeout(focus.alarmStop); focus.alarmStop = setTimeout(stopAlarm, 3200); }
+    else { playFanfare(); }
+  }
+  // Keep the screen on while the timer runs (otherwise the phone sleeps and the alarm can't ring),
+  // plus a silent sound so the audio stays ready.
+  async function keepAwake(on) {
+    if (on) {
+      try { if ('wakeLock' in navigator && !focus.wake) { focus.wake = await navigator.wakeLock.request('screen'); focus.wake.addEventListener('release', () => { focus.wake = null; }); } } catch (e) { focus.wake = null; }
+      try {
+        const a = ac();
+        if (a && !focus.keep) { const o = a.createOscillator(), g = a.createGain(); g.gain.value = 0.00001; o.connect(g).connect(a.destination); o.start(); focus.keep = o; }
+      } catch (e) { /* ignore */ }
+    } else {
+      try { if (focus.wake) await focus.wake.release(); } catch (e) { /* ignore */ }
+      focus.wake = null;
+      try { if (focus.keep) focus.keep.stop(); } catch (e) { /* ignore */ }
+      focus.keep = null;
+    }
+  }
 
   // ---------- Toasts / floating ----------
   function toast(ico, html, actionLabel, action) {
@@ -1245,8 +1388,8 @@
   // ---------- Sound (Web Audio, synthesized) ----------
   let actx = null;
   function ac() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (actx.state === 'suspended') actx.resume(); return actx; }
-  function tone(freq, at = 0, dur = 0.18, type = 'sine', vol = 0.13) {
-    if (!state.settings.sound) return;
+  function tone(freq, at = 0, dur = 0.18, type = 'sine', vol = 0.13, force = false) {
+    if (!state.settings.sound && !force) return;
     const a = ac(); if (!a) return;
     const t0 = a.currentTime + at;
     const o = a.createOscillator(), g = a.createGain();
@@ -1278,7 +1421,8 @@
     $('#editor-overlay').hidden = true;
     $('#settings').hidden = true;
     $('#celebrate').hidden = true;
-    if (!$('#focus').hidden) { stopFocus(); $('#focus').hidden = true; document.title = 'יום טוב · מתכנן המשימות'; }
+    $('#welcome').hidden = true;
+    if (!$('#focus').hidden) { if (focus.ringing) stopAlarm(); minimizeFocus(); }
   }
 
   // ---------- Events ----------
@@ -1345,7 +1489,7 @@
     // quick add
     const qa = $('#qa-input');
     const setPlaceholder = () => {
-      qa.placeholder = isMobile() ? 'מה בא לך לסמן היום?' : 'מה בא לך לסמן היום? (נסו: לשלם חשבון חשמל !! מחר #בית)';
+      qa.placeholder = isMobile() ? 'מה בא לך לסמן היום?' : `מה בא לך לסמן היום? (${g('נסה', 'נסי', 'נסו')}: לשלם חשבון חשמל !! מחר #בית)`;
     };
     setPlaceholder();
     matchMedia('(max-width: 640px)').addEventListener('change', setPlaceholder);
@@ -1395,14 +1539,20 @@
     $('#cel-ok').addEventListener('click', closeOverlays);
 
     // focus
-    $('#focus-close').addEventListener('click', closeOverlays);
+    $('#focus-close').addEventListener('click', endFocus);
+    $('#focus-min').addEventListener('click', minimizeFocus);
+    $('#focus-mini').addEventListener('click', showFocus);
     $('#focus-toggle').addEventListener('click', toggleFocus);
     $('#focus-presets').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setFocusMinutes(+b.dataset.min); });
+    $('#alarm-stop').addEventListener('click', stopAlarm);
+    $('#alarm-more').addEventListener('click', () => { stopAlarm(); focus.total = focus.left = 5 * 60; $$('#focus-presets button').forEach(b => b.classList.toggle('active', +b.dataset.min === 5)); toggleFocus(); });
     $('#focus-done').addEventListener('click', () => {
-      const id = focus.id; closeOverlays();
-      const el = document.querySelector(`.task[data-id="${id}"]`);
-      completeTask(id, el);
+      const id = focus.id; endFocus();
+      const t = getTask(id);
+      if (t && !t.done) completeTask(id, document.querySelector(`.task[data-id="${id}"]`));
     });
+    // the screen lock is dropped when the app goes to the background — take it again on return
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && focus.running) keepAwake(true); });
 
     // sidebar actions (desktop + mobile copies)
     const doTheme = () => toggleTheme();
@@ -1414,6 +1564,21 @@
 
     // settings
     $('#set-name').addEventListener('input', e => { state.settings.name = e.target.value; save(); renderHero(); });
+    $('#settings').addEventListener('click', e => {
+      const b = e.target.closest('[data-set]'); if (!b) return;
+      state.settings[b.dataset.set] = b.dataset.v;
+      save(); renderSettings(); renderAll(); setPlaceholder();
+      if (b.dataset.set === 'alarm') testAlarm();
+    });
+    $('#set-alarm-test').addEventListener('click', testAlarm);
+    // first-run welcome: name + how to address you
+    $('#welcome').addEventListener('click', e => {
+      const b = e.target.closest('[data-gender]'); if (!b) return;
+      state.settings.gender = b.dataset.gender;
+      const n = $('#wel-name').value.trim(); if (n) state.settings.name = n;
+      save(); $('#welcome').hidden = true; renderAll(); setPlaceholder();
+      toast('👋', g('נעים להכיר! בוא נעשה סדר.', 'נעים להכיר! בואי נעשה סדר.'));
+    });
     $('#set-theme').addEventListener('click', e => { const b = e.target.closest('[data-set-theme]'); if (!b) return; state.settings.theme = b.dataset.setTheme; save(); applyTheme(); renderSettings(); });
     $('#set-cats').addEventListener('click', e => {
       const b = e.target.closest('[data-del-cat]'); if (!b) return;
@@ -1454,7 +1619,7 @@
       if (typing) return;
       if (e.key === 'n' || e.key === 'מ' || e.key === '/') { e.preventDefault(); if (ui.view === 'wins' || ui.view === 'stats') switchView('today'); $('#qa-input').focus(); }
       const map = { '1': 'today', '2': 'week', '3': 'all', '4': 'board', '5': 'wins', '6': 'stats' };
-      if (map[e.key] && $('.overlay:not([hidden])') == null) switchView(map[e.key]);
+      if (map[e.key] && document.querySelector('.overlay:not([hidden])') == null) switchView(map[e.key]);
     });
 
     // day rollover + auto theme
@@ -1484,6 +1649,7 @@
     bind();
     $('#quick-add').hidden = (ui.view === 'wins' || ui.view === 'stats');
     renderAll();
+    if (!state.settings.gender) { $('#wel-name').value = state.settings.name || ''; $('#welcome').hidden = false; }
 
     // ask the browser not to clear the saved tasks (phones may clean up unused site data)
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }
