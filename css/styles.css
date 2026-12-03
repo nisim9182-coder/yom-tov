@@ -192,10 +192,20 @@ kbd {
 #qa-input::placeholder { color: var(--text-3); }
 .qa-more { color: var(--text-2); font-size: 14px; padding: 8px 12px; border-radius: 10px; }
 .qa-more:hover { background: var(--surface-2); }
-.qa-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 48px; }
-.qa-chips:not(:empty) { padding-top: 8px; }
+.quick-add, .view { scroll-margin-top: 12px; }
+/* options panel under the quick-add box */
+.qa-options { display: none; flex-direction: column; gap: 9px; margin: 10px 4px 0; padding: 12px 4px 2px; border-top: 1px dashed var(--border-strong); }
+.quick-add.open .qa-options { display: flex; animation: viewIn .25s ease; }
+.qa-opt-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.qa-opt-label { flex: 0 0 64px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.qa-opt-chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qa-opt-chips .chip { padding: 6px 12px; }
+.qa-opt-chips input[type="date"] { padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface-2); outline: 0; }
+.qa-opt-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 2px; }
+.qa-opt-foot button { font-size: 13px; font-weight: 600; color: var(--coral); padding: 6px 4px; border-radius: 8px; }
+.qa-opt-foot .qa-close { color: var(--text-3); }
 .qa-hint { font-size: 12px; color: var(--text-3); padding: 8px 48px 2px; display: none; line-height: 1.9; }
-.quick-add:focus-within .qa-hint { display: block; }
+.quick-add.open .qa-hint { display: block; }
 
 /* buttons */
 .btn-primary { background: var(--grad); color: #fff; font-weight: 600; padding: 10px 20px; border-radius: 14px; box-shadow: 0 8px 18px -8px rgba(255, 110, 120, .8); transition: transform .15s, box-shadow .2s, filter .2s; white-space: nowrap; }
@@ -234,7 +244,7 @@ kbd {
 }
 .task::before { content: ""; position: absolute; inset-inline-start: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--pc); }
 [dir="rtl"] .task::before { border-radius: 4px 0 0 4px; }
-.task:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(60, 30, 80, .06), 0 16px 30px -12px rgba(90, 40, 90, .25); }
+@media (hover: hover) { .task:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(60, 30, 80, .06), 0 16px 30px -12px rgba(90, 40, 90, .25); } }
 .task[data-p="urgent"] { --pc: var(--p-urgent); }
 .task[data-p="high"] { --pc: var(--p-high); }
 .task[data-p="normal"] { --pc: var(--p-normal); }
@@ -251,11 +261,14 @@ kbd {
   border: 2.5px solid var(--pc); background: var(--surface-solid);
   display: grid; place-items: center; margin-top: 1px; transition: transform .15s, background .3s, border-color .3s;
 }
-.check:hover { transform: scale(1.1); background: color-mix(in srgb, var(--pc) 14%, var(--surface-solid)); }
-.check:hover svg path { stroke-dashoffset: 18; opacity: .45; }
+@media (hover: hover) {
+  .check:hover { transform: scale(1.1); background: color-mix(in srgb, var(--pc) 14%, var(--surface-solid)); }
+  .check:hover svg path { stroke-dashoffset: 18; opacity: .45; }
+  .task:not(.done) .check:hover svg path { stroke: var(--pc); }
+}
+.check:active { transform: scale(.88); }
 .check svg { width: 18px; height: 18px; }
 .check svg path { fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .35s .1s ease; }
-.task:not(.done) .check:hover svg path { stroke: var(--pc); }
 .task.done .check { background: var(--grad-done); border-color: transparent; animation: checkPop .5s cubic-bezier(.2, 1.8, .4, 1); }
 .task.done .check svg path { stroke-dashoffset: 0; opacity: 1; stroke: #fff; }
 @keyframes checkPop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
@@ -561,7 +574,35 @@ kbd {
   .hero-quote { font-size: 14px; max-width: 70%; }
   .week-grid, .board { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .qa-chips, .qa-hint { padding-inline: 4px; }
+  /* task card on a phone: action buttons move to their own small row so the title gets the full width */
+  .task { flex-wrap: wrap; row-gap: 4px; }
+  .task-body { flex: 1 1 calc(100% - 50px); }
+  .task .task-actions { flex-basis: 100%; justify-content: flex-end; gap: 4px; margin-top: 2px; padding-top: 6px; border-top: 1px dashed var(--border); }
+  .task-actions button { width: 34px; height: 30px; }
+  .day-col .task, .board-col .task { flex-wrap: nowrap; }
+  /* quick add on a phone: full-width input, options as swipeable rows */
+  .qa-plus { display: none; }
+  .qa-row { gap: 8px; }
+  #qa-input { padding-inline: 8px; }
+  .quick-add.open .qa-hint { display: none; }
+  .qa-options { margin-inline: 0; }
+  .qa-opt-label { flex-basis: 54px; font-size: 12px; }
+  .qa-opt-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .qa-opt-chips::-webkit-scrollbar { display: none; }
+  .qa-opt-chips .chip { flex-shrink: 0; }
+  /* iOS zooms into inputs smaller than 16px */
+  input:not(.ed-title):not(#qa-input), textarea, select { font-size: 16px; }
+  /* past days in the week collapse to their header (tap to open) */
+  .day-col.past:not(.expanded) > :not(.day-head) { display: none; }
+  .day-col.past:not(.expanded) { min-height: 0; padding-block: 8px; }
+  .day-col.past .day-head { cursor: pointer; padding-bottom: 2px; }
+  .day-col.past .day-head::after { content: "⌄"; color: var(--text-3); font-size: 18px; margin-inline-start: 8px; }
+  .day-col.past.expanded .day-head::after { content: "⌃"; }
+  .day-col.past .day-head:not(:has(.day-prog))::after { margin-inline-start: auto; }
+  .day-col.past:not(.expanded) .day-num { width: 30px; height: 30px; font-size: 14px; border-radius: 10px; }
+  .day-col.past:not(.expanded) .day-prog { width: 28px; height: 28px; }
+  .week-grid { gap: 10px; }
+  .tabbar button { font-size: 10px; }
   .qa-more { display: none; }
   .task-actions { opacity: 1; }
   .wins-hero { grid-template-columns: 1fr; text-align: center; }

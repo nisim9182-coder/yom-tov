@@ -65,11 +65,14 @@
 
   // ---------- State ----------
   let state = load();
+  const QA_BLANK = () => ({ priority: null, when: null, date: null, repeat: null, category: undefined });
   let ui = {
     view: 'today', weekOffset: 0, doneOpen: true,
     filter: { q: '', cat: 'all', pri: 'all', status: 'open' },
     combo: 0, lastDoneAt: 0,
+    qa: QA_BLANK(), levelBefore: null, finalizeTimer: null,
   };
+  const isMobile = () => matchMedia('(max-width: 640px)').matches;
   try { const v = localStorage.getItem('yomtov.view'); if (v) ui.view = v; } catch (e) { /* ignore */ }
 
   function defaultState() {
@@ -149,9 +152,13 @@
   }
   function ensureRecurring(from, to) {
     const t = today();
-    if (from < t) from = t;
-    if (to < from) return;
     let changed = false;
+    // drop unfinished repeating tasks from past days (yesterday's "drink water" is not today's job)
+    const n0 = state.tasks.length;
+    state.tasks = state.tasks.filter(x => !(x.templateId && !x.done && x.date && x.date < t));
+    if (state.tasks.length !== n0) changed = true;
+    if (from < t) from = t;
+    if (to < from) { if (changed) save(); return; }
     for (const tpl of state.templates) {
       for (let d = from; d <= to; d = addDays(d, 1)) {
         if (d < tpl.start) continue;
@@ -176,7 +183,8 @@
   const cat = id => state.categories.find(c => c.id === id);
   const getTask = id => state.tasks.find(t => t.id === id);
   const sortTasks = arr => arr.sort((a, b) => (PRI[a.priority].rank - PRI[b.priority].rank) || ((a.date || '9') > (b.date || '9') ? 1 : (a.date || '9') < (b.date || '9') ? -1 : 0) || (a.createdAt - b.createdAt));
-  const isOverdue = t => !t.done && t.date && t.date < today();
+  // A repeating task from a past day just expires — it must not pile up as "overdue"
+  const isOverdue = t => !t.done && t.date && t.date < today() && !t.templateId;
   const doneOn = (t, d) => t.done && t.doneAt && ymd(new Date(t.doneAt)) === d;
 
   function todayTasks() {
@@ -243,6 +251,7 @@
 
     // --- the fun part ---
     playDone(ui.combo);
+    if (state.settings.sound && navigator.vibrate) { try { navigator.vibrate([12, 40, 22]); } catch (e) { /* ignore */ } }
     if (el) {
       el.classList.add('done', 'just-done');
       const chk = $('.check', el);
@@ -253,13 +262,17 @@
     }
     renderSidebar(true);
     renderHero();
-    const after = levelInfo(state.xp).level;
 
-    setTimeout(() => {
+    // One re-render after a burst of quick checks, so every card finishes its animation
+    if (ui.levelBefore == null) ui.levelBefore = before;
+    clearTimeout(ui.finalizeTimer);
+    ui.finalizeTimer = setTimeout(() => {
+      const lb = ui.levelBefore; ui.levelBefore = null;
+      const after = levelInfo(state.xp).level;
       renderView();
       const tasksToday = todayTasks();
       const allDone = tasksToday.length >= 2 && tasksToday.every(x => x.done) && !state.tasks.some(isOverdue);
-      if (after > before) {
+      if (after > lb) {
         celebrate('level', after);
       } else if (allDone && !state.celebrated[today()] && (t.date === today())) {
         state.celebrated[today()] = true;
@@ -288,7 +301,7 @@
     const idx = state.tasks.findIndex(t => t.id === id); if (idx < 0) return;
     const [t] = state.tasks.splice(idx, 1);
     save(); renderAll();
-    toast('🗑️', `"${t.title}" נמחקה`, 'ביטול', () => { state.tasks.splice(idx, 0, t); save(); renderAll(); });
+    toast('🗑️', `"${esc(t.title)}" נמחקה`, 'ביטול', () => { state.tasks.splice(idx, 0, t); save(); renderAll(); });
   }
 
   function moveTask(id, where) {
@@ -428,7 +441,9 @@
     const v = $('#view'); v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
     renderView();
     $('#quick-add').hidden = (view === 'wins' || view === 'stats');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    closeQuick();
+    // land on the new screen's title, not the top of the page
+    requestAnimationFrame(() => $('#view').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   // --- task card ---
@@ -544,7 +559,7 @@
       const C = 2 * Math.PI * 14;
       const dd = parseYmd(d);
       h += `<div class="day-col ${d === t ? 'today' : ''} ${d < t ? 'past' : ''}" data-drop-date="${d}">
-        <div class="day-head"><div class="day-num">${dd.getDate()}</div>
+        <div class="day-head" ${d < t ? 'data-act="toggle-day"' : ''}><div class="day-num">${dd.getDate()}</div>
           <div class="day-name">${DAY_NAMES[i]}<small>${d === t ? 'היום' : dayDiff(t, d) === 1 ? 'מחר' : `${dd.getDate()}/${dd.getMonth() + 1}`}</small></div>
           ${tasks.length ? `<div class="day-prog ${pct === 1 ? 'full' : ''}"><svg viewBox="0 0 34 34"><circle class="bg" cx="17" cy="17" r="14"/><circle class="fg" cx="17" cy="17" r="14" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - pct)}"/></svg><span>${pct === 1 ? '★' : `${done.length}/${tasks.length}`}</span></div>` : ''}
         </div>
@@ -893,10 +908,10 @@
     if (!draft.id) { playPlop(); highlight(t.id); }
   }
 
-  function highlight(id) {
+  function highlight(id, scroll = true) {
     requestAnimationFrame(() => {
       const el = document.querySelector(`.task[data-id="${id}"]`);
-      if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.animate([{ boxShadow: '0 0 0 4px rgba(255,122,138,.5)' }, { boxShadow: '0 0 0 0 rgba(255,122,138,0)' }], { duration: 1200 }); }
+      if (el) { if (scroll) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.animate([{ boxShadow: '0 0 0 4px rgba(255,122,138,.5)' }, { boxShadow: '0 0 0 0 rgba(255,122,138,0)' }], { duration: 1200 }); }
     });
   }
 
@@ -932,46 +947,103 @@
     r.title = s.replace(/\s+/g, ' ').trim();
     return r;
   }
-  function renderQuickChips() {
-    const v = $('#qa-input').value;
-    if (!v.trim()) { $('#qa-chips').innerHTML = ''; return; }
-    const r = parseQuick(v);
-    const chips = [];
-    if (r.priority) chips.push(`<span class="tag p" style="--pc:var(--p-${r.priority})">${PRI[r.priority].emoji} ${PRI[r.priority].name}</span>`);
-    if (r.category) { const c = cat(r.category); chips.push(`<span class="tag cat" style="--cc:${c.color}">${esc(c.emoji)} ${esc(c.name)}</span>`); }
-    if (r.newCat) chips.push(`<span class="tag">✨ קטגוריה חדשה: ${esc(r.newCat)}</span>`);
-    if (r.week) chips.push(`<span class="tag">🗓️ ${r.week === weekStart(today()) ? 'במהלך השבוע' : 'בשבוע הבא'}</span>`);
-    else if (r.date !== undefined) chips.push(`<span class="tag">📅 ${dateLabel(r.date)}</span>`);
-    if (r.repeat) chips.push(`<span class="tag">🔁 ${repeatLabel(r.repeat)}</span>`);
-    $('#qa-chips').innerHTML = chips.join('');
+  // --- Quick-add options panel: pick priority / when / repeat / category before adding ---
+  // ui.qa holds explicit picks; null/undefined = "auto" (from the typed text, else defaults)
+  function qaEffective() {
+    const v = $('#qa-input').value.trim();
+    const r = v ? parseQuick(v) : { title: '', priority: null, category: null, newCat: null, date: undefined, week: undefined, repeat: null };
+    const q = ui.qa, t = today();
+    let date = t, week = null;
+    if (q.when) {
+      if (q.when === 'tomorrow') date = addDays(t, 1);
+      else if (q.when === 'week') { date = null; week = weekStart(t); }
+      else if (q.when === 'none') date = null;
+      else if (q.when === 'date') date = q.date || t;
+    } else if (r.week) { date = null; week = r.week; }
+    else if (r.date !== undefined) date = r.date;
+
+    const repType = q.repeat || (r.repeat && r.repeat.type) || 'none';
+    const repeat = { type: repType, days: [] };
+    if (repType !== 'none' && !date) { date = t; week = null; } // a repeating task needs a start day
+    if (repType === 'weekly') repeat.days = (!q.repeat && r.repeat && r.repeat.days && r.repeat.days.length) ? r.repeat.days : [dow(date)];
+
+    const whenMode = week ? (week === weekStart(t) ? 'week' : 'date')
+      : !date ? 'none' : q.when === 'date' ? 'date' : date === t ? 'today' : date === addDays(t, 1) ? 'tomorrow' : 'date';
+
+    let category = null, newCat = null;
+    if (q.category !== undefined) category = q.category;
+    else if (r.category) category = r.category;
+    else if (r.newCat) newCat = r.newCat;
+
+    return { title: r.title || v, priority: q.priority || r.priority || 'normal', date, week, whenMode, repeat, category, newCat };
+  }
+  function renderQuickOptions() {
+    const box = $('#qa-options');
+    const e = qaEffective();
+    const chip = (kind, v, label, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-qa="${kind}" data-v="${v}">${label}</button>`;
+    const repDay = DAY_NAMES[dow(e.date || today())];
+    box.innerHTML = `
+      <div class="qa-opt-row"><span class="qa-opt-label">חשיבות</span><div class="qa-opt-chips">
+        ${PRI_KEYS.map(p => `<button type="button" class="chip p-chip ${e.priority === p ? 'on' : ''}" style="--pc:var(--p-${p})" data-qa="pri" data-v="${p}">${PRI[p].emoji} ${PRI[p].name}</button>`).join('')}
+      </div></div>
+      <div class="qa-opt-row"><span class="qa-opt-label">מתי</span><div class="qa-opt-chips">
+        ${[['today', '☀️ היום'], ['tomorrow', '🌤️ מחר'], ['week', '🗓️ השבוע'], ['date', '📅 תאריך'], ['none', '📦 בלי']].map(([k, n]) => chip('when', k, n, e.whenMode === k)).join('')}
+        ${e.whenMode === 'date' ? `<input type="date" id="qa-date" value="${e.date || today()}" />` : ''}
+      </div></div>
+      <div class="qa-opt-row"><span class="qa-opt-label">חוזרת</span><div class="qa-opt-chips">
+        ${[['none', 'לא'], ['daily', '🔁 כל יום'], ['weekdays', 'ימי חול'], ['weekly', `כל יום ${repDay}`]].map(([k, n]) => chip('rep', k, n, e.repeat.type === k)).join('')}
+      </div></div>
+      <div class="qa-opt-row"><span class="qa-opt-label">קטגוריה</span><div class="qa-opt-chips">
+        ${chip('cat', '', 'בלי', !e.category && !e.newCat)}
+        ${e.newCat ? `<button type="button" class="chip on" data-qa="cat" data-v="__new">✨ ${esc(e.newCat)}</button>` : ''}
+        ${state.categories.map(c => chip('cat', c.id, `${esc(c.emoji)} ${esc(c.name)}`, e.category === c.id)).join('')}
+      </div></div>
+      <div class="qa-opt-foot">
+        <button type="button" data-qa="more">📝 עוד פרטים (הערות, תתי-משימות, זמן)</button>
+        <button type="button" data-qa="close" class="qa-close">סגירה ✕</button>
+      </div>`;
+  }
+  function openQuick() {
+    const qa = $('#quick-add');
+    if (!qa.classList.contains('open')) { qa.classList.add('open'); renderQuickOptions(); }
+  }
+  function closeQuick() {
+    $('#quick-add').classList.remove('open');
+    ui.qa = QA_BLANK();
+  }
+  function createCategory(name) {
+    const c = { id: uid(), name, emoji: '🏷️', color: CAT_COLORS[state.categories.length % CAT_COLORS.length] };
+    state.categories.push(c);
+    return c;
+  }
+  function openQuickDetails() {
+    const e = qaEffective();
+    const category = e.newCat ? createCategory(e.newCat).id : e.category;
+    openEditor(null, { title: e.title, priority: e.priority, category, date: e.date, week: e.week, ...(e.repeat.type !== 'none' ? { repeat: e.repeat } : {}) });
+    $('#qa-input').value = '';
+    closeQuick();
   }
   function quickAdd() {
     const inp = $('#qa-input');
     const v = inp.value.trim(); if (!v) { inp.focus(); return; }
-    const r = parseQuick(v);
-    if (!r.title) return;
-    if (r.newCat) {
-      const c = { id: uid(), name: r.newCat, emoji: '🏷️', color: CAT_COLORS[state.categories.length % CAT_COLORS.length] };
-      state.categories.push(c); r.category = c.id;
-    }
-    // context default: today (also from week/board views)
-    let date = r.date !== undefined ? r.date : (r.week ? null : today());
-    let week = r.week || null;
-    if (ui.view === 'all' && r.date === undefined && !r.week) date = today();
-    const t = newTask({ title: r.title, priority: r.priority || 'normal', category: r.category, date, week });
-    if (r.repeat) {
-      if (!t.date) { t.date = today(); t.week = null; }
-      const tpl = { id: uid(), title: t.title, notes: '', priority: t.priority, category: t.category, estimate: 0, subtasks: [], repeat: r.repeat, start: t.date, gen: [t.date] };
+    const e = qaEffective();
+    if (!e.title) return;
+    const category = e.newCat ? createCategory(e.newCat).id : e.category;
+    const t = newTask({ title: e.title, priority: e.priority, category, date: e.date, week: e.week });
+    if (e.repeat.type !== 'none') {
+      const tpl = { id: uid(), title: t.title, notes: '', priority: t.priority, category: t.category, estimate: 0, subtasks: [], repeat: e.repeat, start: t.date, gen: [t.date] };
       state.templates.push(tpl); t.templateId = tpl.id;
       ensureRecurring(today(), addDays(weekStart(today()), 13));
     }
     save();
-    inp.value = ''; renderQuickChips();
+    inp.value = '';
+    ui.qa = QA_BLANK();
+    if (document.activeElement === inp) renderQuickOptions(); else closeQuick();
     playPlop();
     if (ui.view === 'wins' || ui.view === 'stats') ui.view = 'today';
-    renderAll(); highlight(t.id);
-    const where = t.week ? 'לרשימת השבוע' : t.date === today() ? 'להיום' : `ל${dateLabel(t.date)}`;
-    if (t.date !== today()) toast('✨', `נוספה ${where}`);
+    renderAll(); highlight(t.id, false);
+    const where = t.week ? 'לרשימת השבוע' : !t.date ? 'לרשימה (בלי תאריך)' : t.date === today() ? 'להיום' : `ל${dateLabel(t.date)}`;
+    toast('✨', `"${esc(t.title)}" נוספה ${where}${t.templateId ? ' 🔁' : ''}`);
   }
 
   // inline add in week columns
@@ -1003,14 +1075,28 @@
       .map(([k, n]) => `<button class="chip ${state.settings.theme === k ? 'on' : ''}" data-set-theme="${k}">${n}</button>`).join('');
     $('#set-cats').innerHTML = state.categories.map(c => `<span class="cat-item" style="--cc:${c.color}">${esc(c.emoji)} ${esc(c.name)}<button data-del-cat="${c.id}" title="הסרה">✕</button></span>`).join('');
   }
-  function exportData() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  async function exportData() {
+    state.settings.lastBackup = Date.now();
+    save();
+    const json = JSON.stringify(state, null, 2);
+    const name = `yom-tov-backup-${today()}.json`;
+    // On a phone: open the share sheet (WhatsApp, email, Files…) — plain downloads are unreliable there
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare) {
+      try {
+        const file = new File([json], name, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'גיבוי · יום טוב' });
+          toast('💾', 'הגיבוי נשמר');
+          return;
+        }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `yom-tov-backup-${today()}.json`;
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('💾', 'הגיבוי ירד למחשב');
+    toast('💾', 'קובץ הגיבוי ירד');
   }
   function importData(file) {
     const r = new FileReader();
@@ -1214,6 +1300,7 @@
         case 'focus': openFocus(id); break;
         case 'roll-all': state.tasks.filter(isOverdue).forEach(t => t.date = today()); save(); renderAll(); toast('☀️', 'כל המשימות הועברו להיום'); break;
         case 'toggle-done-list': ui.doneOpen = !ui.doneOpen; renderView(); break;
+        case 'toggle-day': a.closest('.day-col').classList.toggle('expanded'); break;
         case 'week-prev': ui.weekOffset--; renderView(); break;
         case 'week-next': ui.weekOffset++; renderView(); break;
         case 'week-now': ui.weekOffset = 0; renderView(); break;
@@ -1257,18 +1344,39 @@
 
     // quick add
     const qa = $('#qa-input');
-    qa.addEventListener('input', renderQuickChips);
+    const setPlaceholder = () => {
+      qa.placeholder = isMobile() ? 'מה בא לך לסמן היום?' : 'מה בא לך לסמן היום? (נסו: לשלם חשבון חשמל !! מחר #בית)';
+    };
+    setPlaceholder();
+    matchMedia('(max-width: 640px)').addEventListener('change', setPlaceholder);
+    qa.addEventListener('focus', () => {
+      openQuick();
+      // on a phone, lift the box to the top so the options stay above the keyboard
+      if (isMobile()) setTimeout(() => $('#quick-add').scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
+    });
+    qa.addEventListener('input', () => { openQuick(); renderQuickOptions(); });
     qa.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); quickAdd(); } });
     $('#qa-add').addEventListener('click', quickAdd);
-    $('#qa-details').addEventListener('click', () => {
-      const v = qa.value.trim();
-      const r = v ? parseQuick(v) : {};
-      openEditor(null, {
-        title: r.title || '', priority: r.priority || 'normal', category: r.category || null,
-        ...(r.week ? { date: null, week: r.week } : r.date !== undefined ? { date: r.date, week: null } : {}),
-        ...(r.repeat ? { repeat: r.repeat } : {}),
-      });
-      qa.value = ''; renderQuickChips();
+    $('#qa-details').addEventListener('click', openQuickDetails);
+    $('#qa-options').addEventListener('click', e => {
+      const b = e.target.closest('[data-qa]'); if (!b) return;
+      const v = b.dataset.v, q = ui.qa;
+      switch (b.dataset.qa) {
+        case 'pri': q.priority = v; break;
+        case 'when': q.when = v; if (v === 'date') q.date = q.date || today(); break;
+        case 'rep': q.repeat = v; if (v !== 'none' && (q.when === 'week' || q.when === 'none')) q.when = 'today'; break;
+        case 'cat': if (v === '__new') return; q.category = v || null; break;
+        case 'more': openQuickDetails(); return;
+        case 'close': qa.value = ''; closeQuick(); qa.blur(); return;
+      }
+      renderQuickOptions();
+    });
+    $('#qa-options').addEventListener('change', e => {
+      if (e.target.id === 'qa-date') { ui.qa.when = 'date'; ui.qa.date = e.target.value || today(); renderQuickOptions(); }
+    });
+    // tapping elsewhere closes the panel (only when nothing was typed)
+    document.addEventListener('pointerdown', e => {
+      if (!e.target.closest('#quick-add') && !qa.value.trim() && $('#quick-add').classList.contains('open')) closeQuick();
     });
 
     // editor
@@ -1351,14 +1459,17 @@
 
     // day rollover + auto theme
     let lastDay = today();
-    setInterval(() => {
+    const tick = () => {
       if (state.settings.theme === 'auto') applyTheme();
       if (today() !== lastDay) {
         lastDay = today();
         ensureRecurring(today(), addDays(weekStart(today()), 13));
         renderAll();
       } else renderHero();
-    }, 60000);
+    };
+    setInterval(tick, 60000);
+    // a phone app wakes up from the background — refresh right away (a new day may have started)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
     // unlock audio on first interaction
     document.addEventListener('pointerdown', () => ac(), { once: true });
@@ -1373,6 +1484,16 @@
     bind();
     $('#quick-add').hidden = (ui.view === 'wins' || ui.view === 'stats');
     renderAll();
+
+    // ask the browser not to clear the saved tasks (phones may clean up unused site data)
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }
+
+    // gentle backup reminder, at most once every two weeks
+    const DAY14 = 14 * 86400000, now = Date.now(), s = state.settings;
+    if (state.c.totalDone >= 15 && now - (s.lastBackup || 0) > DAY14 && now - (s.lastBackupNag || 0) > DAY14) {
+      s.lastBackupNag = now; save();
+      setTimeout(() => toast('💾', 'עבר זמן מאז הגיבוי האחרון. כדאי לשמור עותק של המשימות.', 'גיבוי', exportData), 2500);
+    }
   }
   init();
 })();

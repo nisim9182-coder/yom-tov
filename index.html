@@ -119,11 +119,11 @@
       <section class="quick-add" id="quick-add">
         <div class="qa-row">
           <span class="qa-plus">＋</span>
-          <input id="qa-input" type="text" autocomplete="off" placeholder="מה בא לך לסמן היום? (נסו: לשלם חשבון חשמל !! מחר #בית)" />
+          <input id="qa-input" type="text" autocomplete="off" enterkeyhint="done" placeholder="מה בא לך לסמן היום?" />
           <button class="qa-more" id="qa-details" title="עוד פרטים">פרטים</button>
           <button class="btn-primary" id="qa-add">הוספה</button>
         </div>
-        <div class="qa-chips" id="qa-chips"></div>
+        <div class="qa-options" id="qa-options"></div>
         <div class="qa-hint">טיפ: <kbd>!</kbd> חשוב · <kbd>!!</kbd> דחוף · <kbd>?</kbd> אם יהיה זמן · <kbd>#קטגוריה</kbd> · <kbd>מחר</kbd> / <kbd>השבוע</kbd> / <kbd>יום רביעי</kbd> · <kbd>כל יום</kbd></div>
       </section>
 
@@ -137,6 +137,7 @@
     <button data-view="week"><span>🗓️</span>שבוע</button>
     <button data-view="board"><span>🎯</span>עדיפויות</button>
     <button data-view="wins"><span>🏆</span>ניצחונות</button>
+    <button data-view="all"><span>📋</span>הכל</button>
     <button data-view="stats"><span>✨</span>הישגים</button>
   </nav>
 
@@ -240,10 +241,10 @@
         </div>
 
         <label class="ed-label">גיבוי</label>
-        <p class="muted">המשימות נשמרות בדפדפן הזה. כדאי לייצא גיבוי מדי פעם, או כדי להעביר למחשב אחר.</p>
+        <p class="muted">המשימות נשמרות רק במכשיר הזה. כדאי לייצא גיבוי מדי פעם. בטלפון הייצוא פותח את תפריט השיתוף, וממנו אפשר לשמור לקבצים או לשלוח לעצמך בוואטסאפ ובמייל. בייבוא, בוחרים את הקובץ במכשיר השני.</p>
         <div class="row-gap">
           <button class="btn-ghost" id="set-export">⬇ ייצוא גיבוי</button>
-          <label class="btn-ghost file-btn">⬆ ייבוא גיבוי<input type="file" id="set-import" accept="application/json" hidden /></label>
+          <label class="btn-ghost file-btn">⬆ ייבוא גיבוי<input type="file" id="set-import" accept=".json,application/json" hidden /></label>
         </div>
 
         <label class="ed-label">ניקוי</label>
