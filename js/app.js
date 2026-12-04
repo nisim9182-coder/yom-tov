@@ -445,10 +445,11 @@
     const h = now.getHours();
     const wd = now.getDay();
     let greet = h >= 5 && h < 12 ? 'בוקר טוב' : h >= 12 && h < 17 ? 'צהריים טובים' : h >= 17 && h < 21 ? 'ערב טוב' : 'לילה טוב';
-    if ((wd === 5 && h >= 12) || (wd === 6 && h < 18)) greet = 'שבת שלום';
-    else if (wd === 6 && h >= 18) greet = 'שבוע טוב';
+    let emoji = h >= 5 && h < 12 ? '☀️' : h >= 12 && h < 17 ? '😊' : h >= 17 && h < 21 ? '🌇' : '🌙';
+    if ((wd === 5 && h >= 12) || (wd === 6 && h < 18)) { greet = 'שבת שלום'; emoji = '🕯️'; }
+    else if (wd === 6 && h >= 18) { greet = 'שבוע טוב'; emoji = '✨'; }
     const name = state.settings.name?.trim();
-    $('#hero-greet').textContent = name ? `${greet}, ${name}` : greet;
+    $('#hero-greet').innerHTML = `${esc(name ? `${greet}, ${name}` : greet)}<span class="greet-emoji" aria-hidden="true">${emoji}</span>`;
     $('#hero-date').textContent = heroDate(now);
 
     const tt = todayTasks();
