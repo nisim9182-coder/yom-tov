@@ -449,7 +449,12 @@
     if ((wd === 5 && h >= 12) || (wd === 6 && h < 18)) { greet = 'שבת שלום'; emoji = '🕯️'; }
     else if (wd === 6 && h >= 18) { greet = 'שבוע טוב'; emoji = '✨'; }
     const name = state.settings.name?.trim();
-    $('#hero-greet').innerHTML = `${esc(name ? `${greet}, ${name}` : greet)}<span class="greet-emoji" aria-hidden="true">${emoji}</span>`;
+    const em = `<span class="greet-emoji" aria-hidden="true">${emoji}</span>`;
+    // two parts, so on a phone the greeting and the name sit on their own lines (emoji stays with the name)
+    $('#hero-greet').classList.toggle('long', greet.length > 9);
+    $('#hero-greet').innerHTML = name
+      ? `<span class="g-line">${esc(greet)},</span> <span class="g-line">${esc(name)}${em}</span>`
+      : `<span class="g-line">${esc(greet)}${em}</span>`;
     $('#hero-date').textContent = heroDate(now);
 
     const tt = todayTasks();

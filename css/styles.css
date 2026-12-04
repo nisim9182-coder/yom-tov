@@ -576,14 +576,16 @@ kbd {
   .app { padding: 12px; gap: 14px; }
   /* phone banner: the picture fills the whole card (island on the left), the text sits on the empty sky
      on the right over a soft veil, and the day's line moves under the card */
-  .hero { min-height: 0; height: 290px; padding: 18px; gap: 0; align-items: stretch; border-radius: 28px;
+  .hero { min-height: 0; height: 272px; padding: 18px; gap: 0; align-items: stretch; border-radius: 28px;
     background-image: radial-gradient(130% 62% at 100% 0%, var(--hero-veil) 0%, var(--hero-veil-mid) 48%, transparent 75%), var(--hero-img);
-    background-position: center, 14% 62%;
+    background-position: center, 0% center;
     box-shadow: var(--shadow-lg), inset 0 0 0 1px rgba(255, 255, 255, .18); }
   .hero-text { max-width: 100%; flex: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
   .hero-date { align-self: flex-start; font-size: 12px; font-weight: 600; opacity: 1; padding: 5px 12px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; line-height: 1.35;
     background: var(--hero-pill); border: 1px solid rgba(255, 255, 255, .3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  .hero-greet { font-size: 34px; margin: 2px 0 0; max-width: 58%; line-height: 1.12; text-shadow: 0 2px 16px var(--hero-glow); }
+  .hero-greet { font-size: 30px; margin: 2px 0 0; line-height: 1.15; text-shadow: 0 2px 16px var(--hero-glow); }
+  .hero-greet .g-line { display: block; white-space: nowrap; }
+  .hero-greet.long { font-size: clamp(24px, 7vw, 30px); } /* "צהריים טובים" — stays clear of the lamp on narrow phones */
   .hero-text .hero-quote { display: none; }
   /* progress ring: bottom-right, over the open sky, so the island stays fully visible */
   .hero-ring { position: absolute; right: 16px; bottom: 16px; width: 82px; height: 82px; border-radius: 50%;
