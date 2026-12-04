@@ -114,6 +114,8 @@
           </div>
         </div>
       </header>
+      <!-- phone only: the day's line sits under the picture, so the picture stays clean -->
+      <p class="hero-under" id="hero-under"></p>
 
       <!-- Quick add -->
       <section class="quick-add" id="quick-add">
@@ -124,7 +126,7 @@
           <button class="btn-primary" id="qa-add">הוספה</button>
         </div>
         <div class="qa-options" id="qa-options"></div>
-        <div class="qa-hint">טיפ: <kbd>!</kbd> חשוב · <kbd>!!</kbd> דחוף · <kbd>?</kbd> אם יהיה זמן · <kbd>#קטגוריה</kbd> · <kbd>מחר</kbd> / <kbd>השבוע</kbd> / <kbd>יום רביעי</kbd> · <kbd>כל יום</kbd></div>
+        <div class="qa-hint">טיפ: <kbd>!</kbd> חשוב · <kbd>!!</kbd> דחוף · <kbd>?</kbd> אם יהיה זמן · <kbd>#קטגוריה</kbd> · <kbd>מחר</kbd> / <kbd>השבוע</kbd> / <kbd>יום רביעי</kbd> · <kbd>כל יום</kbd> · <kbd>בשעה 17:00</kbd> = תזכורת</div>
       </section>
 
       <section class="view" id="view"></section>
@@ -162,6 +164,14 @@
         <div class="chips" id="ed-when"></div>
         <input type="date" id="ed-date" class="ed-date" hidden />
 
+        <label class="ed-label">🔔 תזכורת</label>
+        <div class="chips" id="ed-remind"></div>
+        <div class="remind-extra" id="ed-remind-extra" hidden>
+          <input type="time" id="ed-remind-time" class="ed-date" />
+          <button type="button" class="btn-ghost small" id="ed-cal">📅 גם ליומן של הטלפון</button>
+        </div>
+        <p class="ed-hint" id="ed-remind-hint" hidden></p>
+
         <label class="ed-label">חוזרת?</label>
         <div class="chips" id="ed-repeat"></div>
         <div class="weekdays" id="ed-weekdays" hidden></div>
@@ -181,6 +191,21 @@
         <div class="spacer"></div>
         <button class="btn-ghost" data-close>ביטול</button>
         <button class="btn-primary" id="ed-save">שמירה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reminder popup -->
+  <div class="overlay remind-overlay" id="remind" hidden>
+    <div class="celebrate-card remind-card" role="alertdialog" aria-labelledby="remind-title">
+      <div class="remind-bell">🔔</div>
+      <div class="remind-kicker" id="remind-kicker">תזכורת</div>
+      <h2 id="remind-title"></h2>
+      <p id="remind-sub"></p>
+      <div class="remind-actions">
+        <button class="btn-primary" id="remind-done">✓ עשיתי!</button>
+        <button class="btn-ghost" id="remind-snooze">😴 עוד 10 דקות</button>
+        <button class="btn-ghost" id="remind-ok">אוקיי, ראיתי</button>
       </div>
     </div>
   </div>

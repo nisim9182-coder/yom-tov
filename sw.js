@@ -1,6 +1,6 @@
 // Service worker: keeps the app working offline.
 // Bump VERSION whenever app files change, so phones pick up the new version.
-const VERSION = 'yomtov-v3';
+const VERSION = 'yomtov-v4';
 const CORE = [
   './',
   './index.html',
@@ -54,5 +54,14 @@ self.addEventListener('fetch', e => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html')))
+  );
+});
+
+// Tapping a reminder / timer notification brings the app to the front.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(list => (list.length ? list[0].focus() : self.clients.openWindow('./')))
   );
 });

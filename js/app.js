@@ -65,7 +65,7 @@
 
   // ---------- State ----------
   let state = load();
-  const QA_BLANK = () => ({ priority: null, when: null, date: null, repeat: null, category: undefined });
+  const QA_BLANK = () => ({ priority: null, when: null, date: null, repeat: null, category: undefined, remind: undefined });
   let ui = {
     view: 'today', weekOffset: 0, doneOpen: true,
     filter: { q: '', cat: 'all', pri: 'all', status: 'open' },
@@ -170,7 +170,7 @@
           id: uid(), title: tpl.title, notes: tpl.notes, priority: tpl.priority, category: tpl.category,
           date: d, week: null, done: false, doneAt: null, createdAt: Date.now(),
           subtasks: (tpl.subtasks || []).map(s => ({ id: uid(), title: s, done: false })),
-          estimate: tpl.estimate, templateId: tpl.id, sample: !!tpl.sample, xp: 0,
+          estimate: tpl.estimate, templateId: tpl.id, sample: !!tpl.sample, xp: 0, remind: tpl.remind || null,
         });
         changed = true;
       }
@@ -220,7 +220,7 @@
   function newTask(o) {
     const t = {
       id: uid(), title: '', notes: '', priority: 'normal', category: null, date: today(), week: null,
-      done: false, doneAt: null, createdAt: Date.now(), subtasks: [], estimate: 0, templateId: null, xp: 0, ...o,
+      done: false, doneAt: null, createdAt: Date.now(), subtasks: [], estimate: 0, templateId: null, xp: 0, remind: null, ...o,
     };
     state.tasks.push(t);
     return t;
@@ -471,6 +471,7 @@
     else if (done === 0) line = `${left} משימות מחכות לך היום. ${q}`;
     else line = `כבר ${done} בכיס, נשארו ${left}. ${q}`;
     $('#hero-quote').textContent = line;
+    $('#hero-under').textContent = line;
   }
 
   function renderView() {
@@ -504,6 +505,7 @@
       else if (t.week) meta.push(`<span class="tag">🗓️ במהלך השבוע</span>`);
       else meta.push(`<span class="tag">📅 ${dateLabel(t.date)}</span>`);
     }
+    if (t.remind && !t.done) meta.push(`<span class="tag remind ${t.rFired === remindKey(t) ? 'fired' : ''}" title="תזכורת">🔔 ${t.remind}</span>`);
     if (tpl) meta.push(`<span class="tag" title="משימה חוזרת">🔁 ${repeatLabel(tpl.repeat)}</span>`);
     if (t.estimate) meta.push(`<span class="tag">⏱ ${estLabel(t.estimate)}</span>`);
     if (t.subtasks.length) {
@@ -845,8 +847,9 @@
     const t = id ? getTask(id) : null;
     const tpl = t?.templateId ? state.templates.find(x => x.id === t.templateId) : null;
     draft = t ? JSON.parse(JSON.stringify(t)) : {
-      id: null, title: '', notes: '', priority: 'normal', category: null, date: today(), week: null, subtasks: [], estimate: 0, ...preset,
+      id: null, title: '', notes: '', priority: 'normal', category: null, date: today(), week: null, subtasks: [], estimate: 0, remind: null, ...preset,
     };
+    draft.remind = draft.remind || null;
     draft.repeat = tpl ? JSON.parse(JSON.stringify(tpl.repeat)) : (preset.repeat || { type: 'none', days: [] });
     draft.whenMode = draft.week ? 'week' : !draft.date ? 'none' : draft.date === today() ? 'today' : draft.date === addDays(today(), 1) ? 'tomorrow' : 'date';
     $('#ed-heading').textContent = t ? 'עריכת משימה' : 'משימה חדשה';
@@ -867,6 +870,18 @@
     const di = $('#ed-date');
     di.hidden = w !== 'date';
     if (w === 'date') di.value = draft.date || today();
+    // reminder: "none" or a time of day (on the task's day; a task without a day gets today)
+    $('#ed-remind').innerHTML = [['', 'בלי תזכורת'], ['on', '⏰ להזכיר לי בשעה…']]
+      .map(([k, n]) => `<button class="chip ${(!!draft.remind) === !!k ? 'on' : ''}" data-ed="remind" data-v="${k}">${n}</button>`).join('');
+    $('#ed-remind-extra').hidden = !draft.remind;
+    if (draft.remind && $('#ed-remind-time').value !== draft.remind) $('#ed-remind-time').value = draft.remind;
+    const hint = $('#ed-remind-hint');
+    hint.hidden = !draft.remind;
+    if (draft.remind) {
+      const day = draft.week || !draft.date ? 'היום' : draft.date === today() ? 'היום' : draft.date === addDays(today(), 1) ? 'מחר' : dateLabel(draft.date);
+      hint.textContent = `אזכיר לך ${day} ב-${draft.remind}${draft.repeat.type !== 'none' ? ', בכל פעם שהמשימה חוזרת' : ''}, כשהאפליקציה פתוחה. ` +
+        `כדי לקבל תזכורת גם כשהיא סגורה – ${g('לחץ', 'לחצי')} "גם ליומן של הטלפון".`;
+    }
     $('#ed-repeat').innerHTML = [['none', 'לא חוזרת'], ['daily', '🔁 כל יום'], ['weekdays', 'ימי חול (א׳–ה׳)'], ['weekly', 'ימים קבועים בשבוע']]
       .map(([k, n]) => `<button class="chip ${draft.repeat.type === k ? 'on' : ''}" data-ed="rep" data-v="${k}">${n}</button>`).join('');
     const wd = $('#ed-weekdays');
@@ -903,6 +918,10 @@
         break;
       }
       case 'est': draft.estimate = +v; break;
+      case 'remind':
+        draft.remind = v ? (draft.remind || nextRoundTime()) : null;
+        if (v) askNotifyPermission();
+        break;
       case 'sub-toggle': { const s = draft.subtasks.find(x => x.id === b.closest('.sub-row').dataset.sid); s.done = !s.done; break; }
       case 'sub-del': draft.subtasks = draft.subtasks.filter(x => x.id !== b.closest('.sub-row').dataset.sid); break;
     }
@@ -918,11 +937,15 @@
     if (!draft.title) { $('#ed-title').focus(); $('#ed-title').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); return; }
     if ($('#ed-sub-input').value.trim()) addDraftSub();
     if (draft.repeat.type === 'weekly' && !draft.repeat.days.length) draft.repeat = { type: 'none', days: [] };
-    const fields = { title: draft.title, notes: draft.notes, priority: draft.priority, category: draft.category, date: draft.date, week: draft.week, subtasks: draft.subtasks, estimate: draft.estimate };
+    if (draft.remind && !draft.date) { draft.date = today(); draft.week = null; } // a reminder needs a day
+    const fields = { title: draft.title, notes: draft.notes, priority: draft.priority, category: draft.category, date: draft.date, week: draft.week, subtasks: draft.subtasks, estimate: draft.estimate, remind: draft.remind || null };
 
     let t;
-    if (draft.id) { t = getTask(draft.id); Object.assign(t, fields); t.sample = false; }
-    else t = newTask(fields);
+    if (draft.id) {
+      t = getTask(draft.id);
+      if (t.remind !== fields.remind || t.date !== fields.date) t.snooze = null; // new time → arm again
+      Object.assign(t, fields); t.sample = false;
+    } else t = newTask(fields);
 
     const rep = draft.repeat;
     const tpl = t.templateId && state.templates.find(x => x.id === t.templateId);
@@ -933,16 +956,16 @@
         state.tasks = state.tasks.filter(x => !(x.templateId === tpl.id && !x.done && x.id !== t.id && x.date > tf));
         state.tasks.forEach(x => { if (x.templateId === tpl.id) x.templateId = null; });
       } else {
-        Object.assign(tpl, { title: t.title, notes: t.notes, priority: t.priority, category: t.category, estimate: t.estimate, subtasks: t.subtasks.map(s => s.title), repeat: rep, sample: false });
+        Object.assign(tpl, { title: t.title, notes: t.notes, priority: t.priority, category: t.category, estimate: t.estimate, subtasks: t.subtasks.map(s => s.title), repeat: rep, remind: t.remind, sample: false });
         state.tasks = state.tasks.filter(x => !(x.templateId === tpl.id && !x.done && x.id !== t.id && x.date > tf && !repeatMatches(rep, x.date)));
         state.tasks.forEach(x => {
-          if (x.templateId === tpl.id && !x.done && x.id !== t.id && x.date > tf) Object.assign(x, { title: t.title, notes: t.notes, priority: t.priority, category: t.category, estimate: t.estimate, sample: false });
+          if (x.templateId === tpl.id && !x.done && x.id !== t.id && x.date > tf) Object.assign(x, { title: t.title, notes: t.notes, priority: t.priority, category: t.category, estimate: t.estimate, remind: t.remind, sample: false });
         });
         tpl.gen = tpl.gen.filter(k => k <= tf || state.tasks.some(x => x.templateId === tpl.id && x.date === k));
       }
     } else if (rep.type !== 'none') {
       if (!t.date) { t.date = tf; t.week = null; }
-      const nt = { id: uid(), title: t.title, notes: t.notes, priority: t.priority, category: t.category, estimate: t.estimate, subtasks: t.subtasks.map(s => s.title), repeat: rep, start: t.date, gen: [t.date] };
+      const nt = { id: uid(), title: t.title, notes: t.notes, priority: t.priority, category: t.category, estimate: t.estimate, subtasks: t.subtasks.map(s => s.title), repeat: rep, remind: t.remind, start: t.date, gen: [t.date] };
       state.templates.push(nt);
       t.templateId = nt.id;
     }
@@ -964,9 +987,11 @@
   const DAY_WORDS = { 'ראשון': 0, 'שני': 1, 'שלישי': 2, 'רביעי': 3, 'חמישי': 4, 'שישי': 5, 'שבת': 6 };
   function parseQuick(raw) {
     let s = ' ' + raw + ' ';
-    const r = { title: '', priority: null, category: null, newCat: null, date: undefined, week: undefined, repeat: null };
+    const r = { title: '', priority: null, category: null, newCat: null, date: undefined, week: undefined, repeat: null, remind: null };
     const take = (re, fn) => { s = s.replace(re, (...m) => { fn(...m); return ' '; }); };
 
+    // a time = a reminder: "בשעה 17:00", "ב-8:30", "ב17:00", "17:00"
+    take(/\s(?:תזכיר לי\s)?(?:בשעה\s|ב[-־]?)?([01]?\d|2[0-3]):([0-5]\d)(?=\s)/g, (m, h, mi) => { r.remind = `${pad(+h)}:${mi}`; });
     s = s.replace(/([^\s!])(!+)(?=\s)/g, (m, a, b) => { r.priority = b.length > 1 ? 'urgent' : (r.priority || 'high'); return a + ' '; });
     take(/\s!!+(?=\s)/g, () => r.priority = 'urgent');
     take(/\s!(?=\s)/g, () => { if (!r.priority) r.priority = 'high'; });
@@ -1020,7 +1045,8 @@
     else if (r.category) category = r.category;
     else if (r.newCat) newCat = r.newCat;
 
-    return { title: r.title || v, priority: q.priority || r.priority || 'normal', date, week, whenMode, repeat, category, newCat };
+    const remind = q.remind !== undefined ? q.remind : (r.remind || null);
+    return { title: r.title || v, priority: q.priority || r.priority || 'normal', date, week, whenMode, repeat, category, newCat, remind };
   }
   function renderQuickOptions() {
     const box = $('#qa-options');
@@ -1037,6 +1063,11 @@
       </div></div>
       <div class="qa-opt-row"><span class="qa-opt-label">חוזרת</span><div class="qa-opt-chips">
         ${[['none', 'לא'], ['daily', '🔁 כל יום'], ['weekdays', 'ימי חול'], ['weekly', `כל יום ${repDay}`]].map(([k, n]) => chip('rep', k, n, e.repeat.type === k)).join('')}
+      </div></div>
+      <div class="qa-opt-row"><span class="qa-opt-label">תזכורת</span><div class="qa-opt-chips">
+        ${chip('remind', '', 'בלי', !e.remind)}
+        ${chip('remind', 'on', e.remind ? `🔔 ${e.remind}` : '⏰ בשעה…', !!e.remind)}
+        ${e.remind ? `<input type="time" id="qa-remind" value="${e.remind}" />` : ''}
       </div></div>
       <div class="qa-opt-row"><span class="qa-opt-label">קטגוריה</span><div class="qa-opt-chips">
         ${chip('cat', '', 'בלי', !e.category && !e.newCat)}
@@ -1064,7 +1095,7 @@
   function openQuickDetails() {
     const e = qaEffective();
     const category = e.newCat ? createCategory(e.newCat).id : e.category;
-    openEditor(null, { title: e.title, priority: e.priority, category, date: e.date, week: e.week, ...(e.repeat.type !== 'none' ? { repeat: e.repeat } : {}) });
+    openEditor(null, { title: e.title, priority: e.priority, category, date: e.date, week: e.week, remind: e.remind, ...(e.repeat.type !== 'none' ? { repeat: e.repeat } : {}) });
     $('#qa-input').value = '';
     closeQuick();
   }
@@ -1074,9 +1105,11 @@
     const e = qaEffective();
     if (!e.title) return;
     const category = e.newCat ? createCategory(e.newCat).id : e.category;
-    const t = newTask({ title: e.title, priority: e.priority, category, date: e.date, week: e.week });
+    const remindDay = e.remind && !e.date ? today() : e.date; // a reminder needs a day
+    const t = newTask({ title: e.title, priority: e.priority, category, date: remindDay, week: e.remind && !e.date ? null : e.week, remind: e.remind });
+    if (e.remind) askNotifyPermission();
     if (e.repeat.type !== 'none') {
-      const tpl = { id: uid(), title: t.title, notes: '', priority: t.priority, category: t.category, estimate: 0, subtasks: [], repeat: e.repeat, start: t.date, gen: [t.date] };
+      const tpl = { id: uid(), title: t.title, notes: '', priority: t.priority, category: t.category, estimate: 0, subtasks: [], repeat: e.repeat, remind: t.remind, start: t.date, gen: [t.date] };
       state.templates.push(tpl); t.templateId = tpl.id;
       ensureRecurring(today(), addDays(weekStart(today()), 13));
     }
@@ -1088,7 +1121,7 @@
     if (ui.view === 'wins' || ui.view === 'stats') ui.view = 'today';
     renderAll(); highlight(t.id, false);
     const where = t.week ? 'לרשימת השבוע' : !t.date ? 'לרשימה (בלי תאריך)' : t.date === today() ? 'להיום' : `ל${dateLabel(t.date)}`;
-    toast('✨', `"${esc(t.title)}" נוספה ${where}${t.templateId ? ' 🔁' : ''}`);
+    toast('✨', `"${esc(t.title)}" נוספה ${where}${t.templateId ? ' 🔁' : ''}${t.remind ? ` · 🔔 ${t.remind}` : ''}`);
   }
 
   // inline add in week columns
@@ -1100,7 +1133,8 @@
       const v = inp.value.trim();
       if (v) {
         const r = parseQuick(v);
-        newTask({ title: r.title || v, priority: r.priority || 'normal', category: r.category, date: btn.dataset.date || null, week: btn.dataset.week || null });
+        const date = btn.dataset.date || (r.remind ? today() : null);
+        newTask({ title: r.title || v, priority: r.priority || 'normal', category: r.category, date, week: date ? null : (btn.dataset.week || null), remind: r.remind });
         save(); playPlop();
       }
       renderAll();
@@ -1276,7 +1310,7 @@
   function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } }
   // A loud, repeating alarm that keeps going until it is stopped (max 2 minutes).
   // It ignores the app's mute button on purpose — that is the whole point of "loud".
-  function startLoudAlarm() {
+  function startLoudAlarm(label = 'נגמר הזמן!') {
     stopAlarm();
     focus.ringing = true;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* iOS 17+: play even on silent mode */ }
@@ -1287,7 +1321,7 @@
         tone(i % 2 ? 2637 : 1975.5, t, 0.14, 'sawtooth', 0.06, true);
       });
       vibrate([450, 150, 450]);
-      document.title = document.title.startsWith('⏰') ? '🔔 נגמר הזמן!' : '⏰ נגמר הזמן!';
+      document.title = document.title.startsWith('⏰') ? `🔔 ${label}` : `⏰ ${label}`;
     };
     ring();
     focus.alarmTimer = setInterval(ring, 1300);
@@ -1321,6 +1355,95 @@
       try { if (focus.keep) focus.keep.stop(); } catch (e) { /* ignore */ }
       focus.keep = null;
     }
+  }
+
+  // ---------- Reminders ----------
+  // A task can carry `remind: "HH:MM"` (on its day). While the app is open we check every few seconds;
+  // when the time comes: a popup + sound (loud if the timer alarm is set to loud) + vibration,
+  // and a system notification if the app is in the background. Missed ones (up to 12 hours) show on return.
+  // `rFired` remembers which day+time was already shown; `snooze` is a one-off timestamp ("10 more minutes").
+  const REM_WINDOW = 12 * 3600000;
+  const rem = { queue: [], current: null };
+  function nextRoundTime() { // the next half hour, at least 10 minutes away
+    const d = new Date(Date.now() + 10 * 60000);
+    d.setMinutes(d.getMinutes() <= 30 ? 30 : 60, 0, 0);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function remindKey(t) { return t.remind && t.date ? `${t.date}T${t.remind}` : null; }
+  function remindTs(t) {
+    if (!t.remind || !t.date) return null;
+    const d = parseYmd(t.date); const [h, m] = t.remind.split(':').map(Number);
+    d.setHours(h, m, 0, 0); return d.getTime();
+  }
+  function askNotifyPermission() {
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* ignore */ }
+  }
+  function checkReminders() {
+    const now = Date.now();
+    for (const t of state.tasks) {
+      if (t.done || rem.queue.includes(t.id) || rem.current === t.id) continue;
+      const base = remindTs(t);
+      const dueBase = base && base <= now && now - base < REM_WINDOW && t.rFired !== remindKey(t);
+      const dueSnooze = t.snooze && t.snooze <= now;
+      if (dueBase || dueSnooze) rem.queue.push(t.id);
+    }
+    if (!rem.current) showNextReminder();
+  }
+  function showNextReminder() {
+    const id = rem.queue.shift(); if (!id) return;
+    const t = getTask(id); if (!t || t.done) { showNextReminder(); return; }
+    const due = t.snooze && t.snooze <= Date.now() ? t.snooze : remindTs(t);
+    t.rFired = remindKey(t); t.snooze = null; save();
+    rem.current = id;
+    const at = new Date(due).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+    const late = Date.now() - due > 5 * 60000;
+    $('#remind-kicker').textContent = late ? `⏰ תזכורת שפספסת · ${at}` : `⏰ תזכורת · ${at}`;
+    $('#remind-title').textContent = t.title;
+    $('#remind-sub').textContent = t.notes || g('הגיע הזמן. בוא נעשה את זה! 💪', 'הגיע הזמן. בואי נעשה את זה! 💪');
+    $('#remind').hidden = false;
+    if (state.settings.alarm === 'loud') startLoudAlarm('תזכורת!');
+    else { playChime(); vibrate([300, 120, 300, 120, 300]); }
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      const body = t.title;
+      navigator.serviceWorker?.getRegistration().then(reg => {
+        if (reg) reg.showNotification('🔔 תזכורת', { body, icon: 'assets/icon-192.png', tag: 'yomtov-' + t.id, requireInteraction: true, vibrate: [400, 150, 400] });
+        else new Notification('🔔 תזכורת', { body });
+      }).catch(() => {});
+    }
+  }
+  function closeReminder() {
+    stopAlarm();
+    $('#remind').hidden = true;
+    rem.current = null;
+    renderView();
+    setTimeout(showNextReminder, 350);
+  }
+  function playChime() { // soft "ding-dong" x2, plays even when the app's sounds are off
+    ac();
+    [0, 1.3].forEach(o => { tone(1318.51, o, 0.6, 'sine', 0.2, true); tone(1046.5, o + 0.32, 0.9, 'sine', 0.2, true); tone(2637, o, 0.25, 'triangle', 0.04, true); });
+  }
+  // .ics file with an alarm at the reminder time: the phone's calendar then reminds even when the app is closed
+  function addToCalendar(o) {
+    const t = o.date || today(), [h, m] = (o.remind || '09:00').split(':');
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const dt = `${t.replace(/-/g, '')}T${h}${m}00`;
+    const icsEsc = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const rep = o.repeat || { type: 'none' };
+    const rrule = rep.type === 'daily' ? 'RRULE:FREQ=DAILY'
+      : rep.type === 'weekdays' ? 'RRULE:FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH'
+      : rep.type === 'weekly' && rep.days?.length ? `RRULE:FREQ=WEEKLY;BYDAY=${rep.days.map(i => days[i]).join(',')}` : '';
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//YomTov//HE', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+      `UID:${uid()}@yomtov`, `DTSTAMP:${stamp}`, `DTSTART:${dt}`, `DURATION:PT${clamp(o.estimate || 15, 5, 240)}M`,
+      `SUMMARY:${icsEsc('✅ ' + o.title)}`, o.notes ? `DESCRIPTION:${icsEsc(o.notes)}` : '', rrule,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(o.title)}`, 'TRIGGER:PT0M', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'tizkoret.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('📅', g('פתח את הקובץ שירד ובחר "הוספה ליומן"', 'פתחי את הקובץ שירד ובחרי "הוספה ליומן"'));
   }
 
   // ---------- Toasts / floating ----------
@@ -1510,6 +1633,7 @@
         case 'when': q.when = v; if (v === 'date') q.date = q.date || today(); break;
         case 'rep': q.repeat = v; if (v !== 'none' && (q.when === 'week' || q.when === 'none')) q.when = 'today'; break;
         case 'cat': if (v === '__new') return; q.category = v || null; break;
+        case 'remind': q.remind = v ? (qaEffective().remind || nextRoundTime()) : null; if (v) askNotifyPermission(); break;
         case 'more': openQuickDetails(); return;
         case 'close': qa.value = ''; closeQuick(); qa.blur(); return;
       }
@@ -1517,6 +1641,7 @@
     });
     $('#qa-options').addEventListener('change', e => {
       if (e.target.id === 'qa-date') { ui.qa.when = 'date'; ui.qa.date = e.target.value || today(); renderQuickOptions(); }
+      if (e.target.id === 'qa-remind') { ui.qa.remind = e.target.value || null; renderQuickOptions(); }
     });
     // tapping elsewhere closes the panel (only when nothing was typed)
     document.addEventListener('pointerdown', e => {
@@ -1571,6 +1696,30 @@
       if (b.dataset.set === 'alarm') testAlarm();
     });
     $('#set-alarm-test').addEventListener('click', testAlarm);
+
+    // reminders
+    $('#ed-remind-time').addEventListener('input', e => { if (e.target.value) { draft.remind = e.target.value; renderEditor(); } });
+    $('#ed-cal').addEventListener('click', () => {
+      const title = $('#ed-title').value.trim() || draft.title;
+      if (!title) { $('#ed-title').focus(); return; }
+      addToCalendar({ title, notes: $('#ed-notes').value.trim(), date: draft.week || !draft.date ? today() : draft.date, remind: draft.remind, repeat: draft.repeat, estimate: draft.estimate });
+    });
+    $('#remind-ok').addEventListener('click', closeReminder);
+    $('#remind-snooze').addEventListener('click', () => {
+      const t = getTask(rem.current);
+      if (t) { t.snooze = Date.now() + 10 * 60000; save(); }
+      closeReminder();
+      toast('😴', 'בסדר, אזכיר שוב בעוד 10 דקות');
+    });
+    $('#remind-done').addEventListener('click', () => {
+      const id = rem.current;
+      closeReminder();
+      const el = document.querySelector(`.task[data-id="${id}"]`);
+      completeTask(id, el);
+      if (!el) { confetti(); renderAll(); }
+    });
+    setInterval(checkReminders, 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
     // first-run welcome: name + how to address you
     $('#welcome').addEventListener('click', e => {
       const b = e.target.closest('[data-gender]'); if (!b) return;
@@ -1650,6 +1799,7 @@
     $('#quick-add').hidden = (ui.view === 'wins' || ui.view === 'stats');
     renderAll();
     if (!state.settings.gender) { $('#wel-name').value = state.settings.name || ''; $('#welcome').hidden = false; }
+    else setTimeout(checkReminders, 1200); // reminders that came due while the app was closed
 
     // ask the browser not to clear the saved tasks (phones may clean up unused site data)
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }

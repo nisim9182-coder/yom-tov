@@ -43,6 +43,10 @@
   --hero-img: url("../assets/hero-day.jpg");
   --hero-text: #2c2340;
   --hero-shade: linear-gradient(270deg, rgba(255, 240, 232, 0.75) 0%, rgba(255, 240, 232, 0.35) 45%, rgba(255, 240, 232, 0) 70%);
+  --hero-veil: rgba(255, 242, 236, 0.82);
+  --hero-veil-mid: rgba(255, 242, 236, 0.42);
+  --hero-pill: rgba(255, 255, 255, 0.55);
+  --hero-glow: rgba(255, 240, 232, 0.9);
   color-scheme: light;
 }
 
@@ -62,6 +66,10 @@
   --hero-img: url("../assets/hero-night.jpg");
   --hero-text: #fff8f0;
   --hero-shade: linear-gradient(270deg, rgba(20, 14, 45, 0.7) 0%, rgba(20, 14, 45, 0.3) 45%, rgba(20, 14, 45, 0) 70%);
+  --hero-veil: rgba(20, 14, 45, 0.74);
+  --hero-veil-mid: rgba(20, 14, 45, 0.32);
+  --hero-pill: rgba(30, 20, 60, 0.45);
+  --hero-glow: rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
 
@@ -566,15 +574,20 @@ kbd {
 }
 @media (max-width: 640px) {
   .app { padding: 12px; gap: 14px; }
-  /* phone banner: the picture sits on top in full, the text below it on a card — no text over the image */
-  .hero { background-image: var(--hero-img); background-size: 100% auto; background-position: top center; background-repeat: no-repeat; background-color: var(--surface-solid); color: var(--text); padding: calc((100vw - 24px) / 2 + 6px) 18px 18px; min-height: 0; flex-direction: column; align-items: stretch; gap: 0; }
-  .hero::before { content: ""; position: absolute; left: 0; right: 0; top: calc((100vw - 24px) / 2 - 48px); height: 50px; background: linear-gradient(transparent, var(--surface-solid)); pointer-events: none; }
-  .hero-text { max-width: 100%; }
-  .hero-ring { position: absolute; top: 12px; right: 12px; width: 84px; height: 84px; }
-  .ring-label b { font-size: 22px; }
-  .ring-label small { font-size: 10px; }
-  .hero-quote { font-size: 14px; max-width: 100%; }
-  .hero-greet { font-size: 30px; margin: 4px 0 6px; }
+  /* phone banner: the picture fills the whole card (island on the left), the text sits on the empty sky
+     on the right over a soft veil, and the day's line moves under the card */
+  .hero { min-height: 0; height: 212px; padding: 16px 18px; gap: 0; align-items: stretch; border-radius: 24px;
+    background-image: linear-gradient(270deg, var(--hero-veil) 0%, var(--hero-veil-mid) 50%, transparent 76%), var(--hero-img);
+    background-position: center, 16% center; }
+  .hero-text { max-width: 100%; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .hero-date { align-self: flex-start; font-size: 12px; font-weight: 600; opacity: 1; padding: 5px 11px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; line-height: 1.35;
+    background: var(--hero-pill); border: 1px solid rgba(255, 255, 255, .3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .hero-greet { font-size: 32px; margin: 0 0 2px; padding-left: 80px; text-shadow: 0 2px 16px var(--hero-glow); }
+  .hero-text .hero-quote { display: none; }
+  .hero-ring { position: absolute; left: 12px; bottom: 12px; width: 72px; height: 72px; }
+  .hero-ring .ring-label b { font-size: 19px; }
+  .hero-ring .ring-label small { font-size: 9.5px; margin-top: 2px; }
+  .main .hero-under { display: flex; }
   .week-grid, .board { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* task card on a phone: action buttons move to their own small row so the title gets the full width */
@@ -647,3 +660,22 @@ kbd {
 @media (max-width: 960px) {
   .focus-mini { bottom: calc(92px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
 }
+
+/* ============ v4: line under the hero (phone), reminders ============ */
+.hero-under { display: none; align-items: center; gap: 10px; margin: -6px 6px 0; font-size: 14.5px; line-height: 1.5; color: var(--text-2); }
+.hero-under::before { content: ""; flex-shrink: 0; width: 4px; align-self: stretch; min-height: 22px; border-radius: 4px; background: var(--grad); }
+
+.tag.remind { color: var(--text); background: rgba(143, 123, 255, .14); border-color: rgba(143, 123, 255, .35); }
+.tag.remind.fired { opacity: .65; }
+.remind-extra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.remind-extra .ed-date { margin: 0; width: auto; min-width: 130px; }
+.btn-ghost.small { padding: 8px 12px; font-size: 13.5px; }
+.ed-hint { margin: 8px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--text-3); }
+
+.remind-card { padding-top: 30px; }
+.remind-bell { position: relative; font-size: 64px; line-height: 1; display: inline-block; transform-origin: 50% 10%; animation: bellRing 1.2s ease-in-out infinite; filter: drop-shadow(0 10px 16px rgba(255, 140, 80, .35)); }
+.remind-kicker { position: relative; margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: .4px; color: var(--text-3); }
+.remind-card h2 { font-size: 28px; line-height: 1.2; }
+.remind-actions { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.remind-actions button { width: 100%; justify-content: center; }
+@keyframes bellRing { 0%, 50%, 100% { transform: rotate(0); } 10% { transform: rotate(16deg); } 20% { transform: rotate(-14deg); } 30% { transform: rotate(10deg); } 40% { transform: rotate(-6deg); } }
